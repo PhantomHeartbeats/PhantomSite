@@ -2,6 +2,7 @@
    PHANTOM HEARTBEATS — ADMIN CMS
    Supabase + Cloudflare R2
    Synced Lyrics / LRC Support
+   MOURNING Page Integration
 ========================================================= */
 
 const SUPABASE_URL =
@@ -13,106 +14,54 @@ const SUPABASE_ANON_KEY =
 const WORKER_URL =
     "https://phantom-heartbeats-api.3huvelyk.workers.dev";
 
-
-const supabaseClient =
-    supabase.createClient(
-        SUPABASE_URL,
-        SUPABASE_ANON_KEY
-    );
+const supabaseClient = supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+);
 
 
 // ============================================================
 // DOM
 // ============================================================
 
-const loginScreen =
-    document.getElementById("login-screen");
+const loginScreen = document.getElementById("login-screen");
+const adminScreen = document.getElementById("admin-screen");
+const loginForm = document.getElementById("login-form");
+const loginEmail = document.getElementById("email");
+const loginPassword = document.getElementById("password");
+const loginError = document.getElementById("login-error");
+const logoutButton = document.getElementById("logout-button");
 
-const adminScreen =
-    document.getElementById("admin-screen");
+const releasesList = document.getElementById("release-list");
+const newReleaseButton = document.getElementById("new-release-button");
 
-const loginForm =
-    document.getElementById("login-form");
+const editor = document.getElementById("editor");
+const editorTitle = document.getElementById("editor-title");
+const editorEyebrow = document.getElementById("editor-eyebrow");
+const releaseForm = document.getElementById("release-form");
 
-const loginEmail =
-    document.getElementById("email");
+const releaseIdInput = document.getElementById("release-id");
+const releaseType = document.getElementById("release-type");
+const releaseTitle = document.getElementById("release-title");
+const releaseArtists = document.getElementById("release-artists");
+const releaseDate = document.getElementById("release-date");
+const releasePublished = document.getElementById("release-published");
+const releaseMPage = document.getElementById("release-m-page");
+const defaultDiscInput = document.getElementById("default-disc-number");
 
-const loginPassword =
-    document.getElementById("password");
+const coverFile = document.getElementById("cover-file");
+const coverCurrent = document.getElementById("cover-current");
 
-const loginError =
-    document.getElementById("login-error");
+const tracksContainer = document.getElementById("track-editor-list");
+const addTrackButton = document.getElementById("add-track-button");
 
-const logoutButton =
-    document.getElementById("logout-button");
+const videosContainer = document.getElementById("video-editor-list");
+const addVideoButton = document.getElementById("add-video-button");
 
-const releasesList =
-    document.getElementById("release-list");
-
-const newReleaseButton =
-    document.getElementById("new-release-button");
-
-const editor =
-    document.getElementById("editor");
-
-const editorTitle =
-    document.getElementById("editor-title");
-
-const editorEyebrow =
-    document.getElementById("editor-eyebrow");
-
-const releaseForm =
-    document.getElementById("release-form");
-
-const releaseIdInput =
-    document.getElementById("release-id");
-
-const releaseType =
-    document.getElementById("release-type");
-
-const releaseTitle =
-    document.getElementById("release-title");
-
-const releaseArtists =
-    document.getElementById("release-artists");
-
-const releaseDate =
-    document.getElementById("release-date");
-
-const releasePublished =
-    document.getElementById("release-published");
-
-const coverFile =
-    document.getElementById("cover-file");
-
-const coverCurrent =
-    document.getElementById("cover-current");
-
-const tracksContainer =
-    document.getElementById("track-editor-list");
-
-const addTrackButton =
-    document.getElementById("add-track-button");
-
-const videosContainer =
-    document.getElementById("video-editor-list");
-
-const addVideoButton =
-    document.getElementById("add-video-button");
-
-const cancelButton =
-    document.getElementById("cancel-button");
-
-const closeEditorButton =
-    document.getElementById("close-editor");
-
-const saveMessage =
-    document.getElementById("save-message");
-
-const deleteReleaseButton =
-    document.getElementById(
-        "delete-release-button"
-    );
+const cancelButton = document.getElementById("cancel-button");
+const closeEditorButton = document.getElementById("close-editor");
+const saveMessage = document.getElementById("save-message");
+const deleteReleaseButton = document.getElementById("delete-release-button");
 
 
 // ============================================================
@@ -128,28 +77,57 @@ let releases = [];
 // ============================================================
 
 function formatReleaseType(type) {
-
-    switch (
-        String(type || "").toLowerCase()
-    ) {
-
+    switch (String(type || "").toLowerCase()) {
         case "album":
             return "Album";
-
         case "ep":
             return "EP";
-
         case "single":
             return "Single";
-
         case "featured":
             return "Featured";
-
         default:
             return String(type || "");
-
     }
+}
 
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+function escapeAttribute(value) {
+    return escapeHtml(value);
+}
+
+function formatDate(dateString) {
+    if (!dateString) return "";
+
+    const date = new Date(`${dateString}T00:00:00`);
+
+    return date.toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric"
+    });
+}
+
+function showSaveMessage(message, isError = false) {
+    if (!saveMessage) return;
+
+    saveMessage.textContent = message;
+    saveMessage.classList.toggle("error", isError);
+}
+
+function getDefaultDisc() {
+    return Math.max(
+        1,
+        parseInt(defaultDiscInput?.value, 10) || 1
+    );
 }
 
 
@@ -157,163 +135,101 @@ function formatReleaseType(type) {
 // AUTH
 // ============================================================
 
-async function checkSession() {
+async function verifyAdmin(session) {
+    if (!session?.user?.id) {
+        return {
+            authorized: false,
+            error: new Error("No authenticated user was found.")
+        };
+    }
 
-    try {
+    const { data, error } = await supabaseClient
+        .from("admin_users")
+        .select("user_id")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
 
-        const {
-            data: {
-                session
-            },
+    if (error) {
+        console.error("Admin verification error:", error);
+
+        return {
+            authorized: false,
             error
-        } =
-            await supabaseClient
-                .auth
-                .getSession();
+        };
+    }
 
+    return {
+        authorized: !!data,
+        error: null
+    };
+}
+
+
+async function checkSession() {
+    try {
+        const {
+            data: { session },
+            error
+        } = await supabaseClient.auth.getSession();
 
         if (error) {
-
-            console.error(
-                "Session error:",
-                error
-            );
-
-            showLogin();
-
-            loginError.textContent =
-                `Session error: ${error.message}`;
-
-            return;
-
+            throw error;
         }
-
 
         if (!session) {
-
             showLogin();
-
             return;
-
         }
 
+        const result = await verifyAdmin(session);
 
-        console.log(
-            "Existing session:",
-            session.user.id
-        );
+        if (result.error) {
+            showLogin();
 
+            loginError.textContent =
+                `Could not verify admin access: ${result.error.message}`;
 
-        const isAdmin =
-            await verifyAdmin(
-                session
-            );
+            return;
+        }
 
-
-        if (!isAdmin) {
-
-            await supabaseClient
-                .auth
-                .signOut();
+        if (!result.authorized) {
+            await supabaseClient.auth.signOut();
 
             showLogin();
 
             loginError.textContent =
-                "You are not authorized as an admin.";
+                "This account is not listed as an administrator.";
 
             return;
-
         }
 
-
         showAdmin();
-
         await loadReleases();
 
     } catch (error) {
-
-        console.error(
-            "Session check error:",
-            error
-        );
+        console.error("Session check error:", error);
 
         showLogin();
 
         loginError.textContent =
             `Session error: ${error.message}`;
-
     }
-
-}
-
-
-async function verifyAdmin(session) {
-
-    if (!session?.user?.id) {
-
-        console.error(
-            "No valid session/user."
-        );
-
-        return false;
-
-    }
-
-
-    const {
-        data,
-        error
-    } =
-        await supabaseClient
-            .from("admin_users")
-            .select("user_id")
-            .eq(
-                "user_id",
-                session.user.id
-            )
-            .maybeSingle();
-
-
-    if (error) {
-
-        console.error(
-            "Admin verification error:",
-            error
-        );
-
-        return false;
-
-    }
-
-
-    return !!data;
-
 }
 
 
 async function getAccessToken() {
-
     const {
-        data: {
-            session
-        }
-    } =
-        await supabaseClient
-            .auth
-            .getSession();
+        data: { session },
+        error
+    } = await supabaseClient.auth.getSession();
 
+    if (error) throw error;
 
     if (!session) {
-
-        throw new Error(
-            "Not logged in."
-        );
-
+        throw new Error("Not logged in.");
     }
 
-
     return session.access_token;
-
 }
 
 
@@ -321,143 +237,96 @@ async function getAccessToken() {
 // LOGIN
 // ============================================================
 
-loginForm.addEventListener(
-    "submit",
-    async (event) => {
+loginForm.addEventListener("submit", async event => {
+    event.preventDefault();
 
-        event.preventDefault();
+    loginError.textContent = "";
 
-        loginError.textContent = "";
+    const email = loginEmail.value.trim();
+    const password = loginPassword.value;
 
-        const email =
-            loginEmail.value.trim();
+    if (!email || !password) {
+        loginError.textContent =
+            "Enter your email and password.";
+        return;
+    }
 
-        const password =
-            loginPassword.value;
+    loginForm.classList.add("loading");
 
+    const submitButton =
+        loginForm.querySelector('button[type="submit"]');
 
-        if (!email || !password) {
+    if (submitButton) {
+        submitButton.disabled = true;
+    }
 
+    try {
+        const { data, error } = await supabaseClient.auth
+            .signInWithPassword({
+                email,
+                password
+            });
+
+        if (error) {
+            throw error;
+        }
+
+        if (!data.session) {
+            throw new Error(
+                "Login succeeded, but no session was created."
+            );
+        }
+
+        const result = await verifyAdmin(data.session);
+
+        if (result.error) {
             loginError.textContent =
-                "Enter your email and password.";
+                `Login succeeded, but admin verification failed: ${result.error.message}`;
 
             return;
-
         }
 
-
-        loginForm.classList.add(
-            "loading"
-        );
-
-
-        try {
-
-            const {
-                data,
-                error
-            } =
-                await supabaseClient
-                    .auth
-                    .signInWithPassword({
-                        email,
-                        password
-                    });
-
-
-            if (error) {
-
-                console.error(
-                    "Supabase login error:",
-                    error
-                );
-
-                loginError.textContent =
-                    `Login failed: ${error.message}`;
-
-                return;
-
-            }
-
-
-            if (!data.session) {
-
-                loginError.textContent =
-                    "Login succeeded, but no session was created.";
-
-                return;
-
-            }
-
-
-            const isAdmin =
-                await verifyAdmin(
-                    data.session
-                );
-
-
-            if (!isAdmin) {
-
-                await supabaseClient
-                    .auth
-                    .signOut();
-
-                loginError.textContent =
-                    "Login worked, but this account is not authorized as an admin.";
-
-                return;
-
-            }
-
-
-            showAdmin();
-
-            await loadReleases();
-
-        } catch (error) {
-
-            console.error(
-                "Unexpected login error:",
-                error
-            );
+        if (!result.authorized) {
+            await supabaseClient.auth.signOut();
 
             loginError.textContent =
-                `Login error: ${error.message}`;
+                "Your login details are correct, but this account is not registered in admin_users.";
 
-        } finally {
-
-            loginForm.classList.remove(
-                "loading"
-            );
-
+            return;
         }
 
+        showAdmin();
+        await loadReleases();
+
+    } catch (error) {
+        console.error("Login error:", error);
+
+        loginError.textContent =
+            `Login failed: ${error.message}`;
+
+    } finally {
+        loginForm.classList.remove("loading");
+
+        if (submitButton) {
+            submitButton.disabled = false;
+        }
     }
-);
+});
 
 
 // ============================================================
 // LOGOUT
 // ============================================================
 
-logoutButton.addEventListener(
-    "click",
-    async () => {
+logoutButton.addEventListener("click", async () => {
+    await supabaseClient.auth.signOut();
 
-        await supabaseClient
-            .auth
-            .signOut();
+    currentRelease = null;
 
-        currentRelease = null;
+    editor.classList.add("hidden");
 
-        editor.classList.add(
-            "hidden"
-        );
-
-        showLogin();
-
-    }
-);
+    showLogin();
+});
 
 
 // ============================================================
@@ -465,28 +334,13 @@ logoutButton.addEventListener(
 // ============================================================
 
 function showLogin() {
-
-    loginScreen.classList.remove(
-        "hidden"
-    );
-
-    adminScreen.classList.add(
-        "hidden"
-    );
-
+    loginScreen.classList.remove("hidden");
+    adminScreen.classList.add("hidden");
 }
 
-
 function showAdmin() {
-
-    loginScreen.classList.add(
-        "hidden"
-    );
-
-    adminScreen.classList.remove(
-        "hidden"
-    );
-
+    loginScreen.classList.add("hidden");
+    adminScreen.classList.remove("hidden");
 }
 
 
@@ -495,162 +349,95 @@ function showAdmin() {
 // ============================================================
 
 async function loadReleases() {
-
     releasesList.innerHTML = `
-        <div class="loading">
-            LOADING...
-        </div>
+        <div class="loading">LOADING...</div>
     `;
 
-
-    const {
-        data,
-        error
-    } =
-        await supabaseClient
-            .from("releases")
-            .select("*")
-            .order(
-                "release_date",
-                {
-                    ascending: false,
-                    nullsFirst: false
-                }
-            )
-            .order(
-                "created_at",
-                {
-                    ascending: false
-                }
-            );
-
+    const { data, error } = await supabaseClient
+        .from("releases")
+        .select("*")
+        .order("release_date", {
+            ascending: false,
+            nullsFirst: false
+        })
+        .order("created_at", {
+            ascending: false
+        });
 
     if (error) {
-
-        console.error(
-            "Load releases error:",
-            error
-        );
+        console.error("Load releases error:", error);
 
         releasesList.innerHTML = `
             <div class="error">
-                FAILED TO LOAD RELEASES.
+                FAILED TO LOAD RELEASES: ${escapeHtml(error.message)}
             </div>
         `;
 
         return;
-
     }
 
-
-    releases =
-        data || [];
+    releases = data || [];
 
     renderReleases();
-
 }
 
 
 function renderReleases() {
-
     if (!releases.length) {
-
         releasesList.innerHTML = `
-            <div class="loading">
-                NO RELEASES YET.
-            </div>
+            <div class="loading">NO RELEASES YET.</div>
         `;
-
         return;
-
     }
-
 
     releasesList.innerHTML = "";
 
+    releases.forEach(release => {
+        const item = document.createElement("button");
 
-    releases.forEach(
-        (release) => {
+        item.type = "button";
+        item.className = "release-item";
 
-            const item =
-                document.createElement(
-                    "button"
-                );
+        const status = release.published
+            ? "Published"
+            : "Draft";
 
+        item.innerHTML = `
+            <div class="release-item-main">
 
-            item.type = "button";
-            item.className = "release-item";
-
-
-            item.innerHTML = `
-
-                <div class="release-item-main">
-
-                    <div class="release-item-title">
-                        ${escapeHtml(
-                            release.title
-                        )}
-                    </div>
-
-                    <div class="release-item-meta">
-
-                        ${escapeHtml(
-                            formatReleaseType(
-                                release.type
-                            )
-                        )}
-
-                        ${
-                            release.release_date
-                                ? ` · ${escapeHtml(
-                                    formatDate(
-                                        release.release_date
-                                    )
-                                )}`
-                                : ""
-                        }
-
-                    </div>
-
+                <div class="release-item-title">
+                    ${escapeHtml(release.title)}
                 </div>
 
-
-                <div class="release-item-status ${
-                    release.published
-                        ? "published"
-                        : "draft"
-                }">
-
+                <div class="release-item-meta">
+                    ${escapeHtml(formatReleaseType(release.type))}
                     ${
-                        release.published
-                            ? "Published"
-                            : "Draft"
+                        release.release_date
+                            ? ` · ${escapeHtml(formatDate(release.release_date))}`
+                            : ""
                     }
-
+                    ${
+                        release.is_m_page
+                            ? " · MOURNING PAGE"
+                            : ""
+                    }
                 </div>
 
-            `;
+            </div>
 
+            <div class="release-item-status ${
+                release.published ? "published" : "draft"
+            }">
+                ${status}
+            </div>
+        `;
 
-            item.addEventListener(
-                "click",
-                () => {
+        item.addEventListener("click", () => {
+            openRelease(release.id);
+        });
 
-                    openRelease(
-                        release.id
-                    );
-
-                }
-            );
-
-
-            releasesList.appendChild(
-                item
-            );
-
-        }
-    );
-
+        releasesList.appendChild(item);
+    });
 }
 
 
@@ -658,218 +445,123 @@ function renderReleases() {
 // NEW RELEASE
 // ============================================================
 
-newReleaseButton.addEventListener(
-    "click",
-    () => {
+newReleaseButton.addEventListener("click", () => {
+    currentRelease = null;
 
-        currentRelease = null;
+    releaseIdInput.value = "";
 
-        releaseIdInput.value = "";
+    editorEyebrow.textContent = "NEW RELEASE";
+    editorTitle.textContent = "CREATE RELEASE";
 
-        editorEyebrow.textContent =
-            "NEW RELEASE";
+    releaseType.value = "album";
+    releaseTitle.value = "";
+    releaseArtists.value = "Phantom Heartbeats";
+    releaseDate.value = "";
 
-        editorTitle.textContent =
-            "CREATE RELEASE";
+    releasePublished.checked = false;
+    releaseMPage.checked = false;
 
-        releaseType.value =
-            "album";
-
-        releaseTitle.value = "";
-
-        releaseArtists.value =
-            "Phantom Heartbeats";
-
-        releaseDate.value = "";
-
-        releasePublished.checked =
-            false;
-
-        coverFile.value = "";
-
-        coverCurrent.textContent =
-            "No cover uploaded.";
-
-
-        tracksContainer.innerHTML = `
-            <div class="empty-tracks">
-                NO TRACKS YET
-            </div>
-        `;
-
-
-        addTrack();
-
-        if (videosContainer) {
-            videosContainer.innerHTML = `
-                <div class="empty-videos">NO VIDEOS ADDED</div>
-            `;
-        }
-
-
-        if (deleteReleaseButton) {
-
-            deleteReleaseButton.disabled =
-                true;
-
-        }
-
-
-        editor.classList.remove(
-            "hidden"
-        );
-
-        releaseTitle.focus();
-
+    if (defaultDiscInput) {
+        defaultDiscInput.value = "1";
     }
-);
+
+    coverFile.value = "";
+    coverCurrent.textContent = "No cover uploaded.";
+
+    tracksContainer.innerHTML = `
+        <div class="empty-tracks">NO TRACKS YET</div>
+    `;
+
+    addTrack();
+
+    if (videosContainer) {
+        videosContainer.innerHTML = `
+            <div class="empty-videos">NO VIDEOS ADDED</div>
+        `;
+    }
+
+    if (deleteReleaseButton) {
+        deleteReleaseButton.disabled = true;
+    }
+
+    editor.classList.remove("hidden");
+
+    releaseTitle.focus();
+});
 
 
 // ============================================================
 // OPEN RELEASE
 // ============================================================
 
-async function openRelease(
-    releaseId
-) {
+async function openRelease(releaseId) {
+    const release = releases.find(item => item.id === releaseId);
 
-    const release =
-        releases.find(
-            item =>
-                item.id === releaseId
-        );
+    if (!release) return;
 
+    currentRelease = release;
 
-    if (!release) {
-        return;
-    }
+    releaseIdInput.value = release.id;
 
+    editorEyebrow.textContent = "EDIT RELEASE";
+    editorTitle.textContent = "EDIT RELEASE";
 
-    currentRelease =
-        release;
+    releaseType.value = release.type || "album";
+    releaseTitle.value = release.title || "";
+    releaseArtists.value = release.artists || "Phantom Heartbeats";
+    releaseDate.value = release.release_date || "";
 
-
-    releaseIdInput.value =
-        release.id;
-
-
-    editorEyebrow.textContent =
-        "EDIT RELEASE";
-
-    editorTitle.textContent =
-        "EDIT RELEASE";
-
-
-    releaseType.value =
-        release.type ||
-        "album";
-
-
-    releaseTitle.value =
-        release.title ||
-        "";
-
-
-    releaseArtists.value =
-        release.artists ||
-        "Phantom Heartbeats";
-
-
-    releaseDate.value =
-        release.release_date ||
-        "";
-
-
-    releasePublished.checked =
-        !!release.published;
-
+    releasePublished.checked = !!release.published;
+    releaseMPage.checked = !!release.is_m_page;
 
     coverFile.value = "";
 
+    coverCurrent.textContent = release.cover_url
+        ? "Current cover uploaded."
+        : "No cover uploaded.";
 
-    coverCurrent.textContent =
-        release.cover_url
-            ? "Current cover uploaded."
-            : "No cover uploaded.";
-
-
-    if (deleteReleaseButton) {
-
-        deleteReleaseButton.disabled =
-            false;
-
+    if (defaultDiscInput) {
+        defaultDiscInput.value = "1";
     }
 
+    if (deleteReleaseButton) {
+        deleteReleaseButton.disabled = false;
+    }
 
     tracksContainer.innerHTML = `
-        <div class="loading">
-            LOADING TRACKS...
-        </div>
+        <div class="loading">LOADING TRACKS...</div>
     `;
 
+    editor.classList.remove("hidden");
 
-    editor.classList.remove(
-        "hidden"
-    );
-
-
-    const {
-        data: tracks,
-        error
-    } =
-        await supabaseClient
-            .from("tracks")
-            .select("*")
-            .eq(
-                "release_id",
-                release.id
-            )
-            .order(
-                "disc_number",
-                {
-                    ascending: true
-                }
-            )
-            .order(
-                "track_number",
-                {
-                    ascending: true
-                }
-            );
-
+    const { data: tracks, error } = await supabaseClient
+        .from("tracks")
+        .select("*")
+        .eq("release_id", release.id)
+        .order("disc_number", { ascending: true })
+        .order("track_number", { ascending: true });
 
     if (error) {
-
-        console.error(
-            "Load tracks error:",
-            error
-        );
-
+        console.error("Load tracks error:", error);
 
         tracksContainer.innerHTML = `
             <div class="error">
-                FAILED TO LOAD TRACKS.
+                FAILED TO LOAD TRACKS: ${escapeHtml(error.message)}
             </div>
         `;
 
         return;
-
     }
 
-
     tracksContainer.innerHTML = "";
-
 
     if (!tracks?.length) {
         addTrack();
     } else {
-        tracks.forEach((track) => {
-            addTrack(track);
-        });
+        tracks.forEach(track => addTrack(track));
     }
 
     await loadReleaseVideos(release.id);
-
 }
 
 
@@ -881,8 +573,10 @@ if (addVideoButton) {
     addVideoButton.addEventListener("click", () => addVideo());
 }
 
+
 function extractYouTubeVideoId(value) {
     const input = String(value || "").trim();
+
     if (!input) return null;
 
     if (/^[A-Za-z0-9_-]{11}$/.test(input)) {
@@ -895,7 +589,10 @@ function extractYouTubeVideoId(value) {
 
         if (host === "youtu.be") {
             const id = url.pathname.split("/").filter(Boolean)[0];
-            return /^[A-Za-z0-9_-]{11}$/.test(id || "") ? id : null;
+
+            return /^[A-Za-z0-9_-]{11}$/.test(id || "")
+                ? id
+                : null;
         }
 
         if (
@@ -910,14 +607,18 @@ function extractYouTubeVideoId(value) {
                 id = path[1];
             }
 
-            return /^[A-Za-z0-9_-]{11}$/.test(id || "") ? id : null;
+            return /^[A-Za-z0-9_-]{11}$/.test(id || "")
+                ? id
+                : null;
         }
+
     } catch {
         return null;
     }
 
     return null;
 }
+
 
 async function loadReleaseVideos(releaseId) {
     if (!videosContainer) return;
@@ -934,11 +635,13 @@ async function loadReleaseVideos(releaseId) {
 
     if (error) {
         console.error("Load release videos error:", error);
+
         videosContainer.innerHTML = `
             <div class="error">
                 FAILED TO LOAD VIDEOS: ${escapeHtml(error.message)}
             </div>
         `;
+
         return;
     }
 
@@ -952,27 +655,32 @@ async function loadReleaseVideos(releaseId) {
     }
 
     data.forEach(video => addVideo(video));
+
     renumberVideos();
 }
+
 
 function addVideo(video = null) {
     if (!videosContainer) return;
 
-    const emptyMessage = videosContainer.querySelector(".empty-videos");
-    if (emptyMessage) emptyMessage.remove();
+    videosContainer.querySelector(".empty-videos")?.remove();
 
     const row = document.createElement("div");
     row.className = "video-row";
 
-    if (video?.id) row.dataset.videoId = video.id;
+    if (video?.id) {
+        row.dataset.videoId = video.id;
+    }
 
     const initialUrl = video?.youtube_url || "";
-    const initialId = video?.video_id || extractYouTubeVideoId(initialUrl);
 
     row.innerHTML = `
         <div class="video-row-top">
+
             <div class="video-number">1</div>
+
             <div class="video-fields">
+
                 <div class="form-group">
                     <label>VIDEO TITLE</label>
                     <input
@@ -992,7 +700,7 @@ function addVideo(video = null) {
                         placeholder="https://www.youtube.com/watch?v=..."
                     >
                     <div class="field-note video-status">
-                        Paste a YouTube link. The video ID will be detected automatically.
+                        Paste a YouTube link.
                     </div>
                 </div>
 
@@ -1016,18 +724,27 @@ function addVideo(video = null) {
                     <img class="video-thumbnail" alt="YouTube video thumbnail">
                     <span class="video-preview-empty">THUMBNAIL PREVIEW</span>
                 </div>
+
             </div>
         </div>
 
         <div class="video-row-actions">
-            <button type="button" class="video-up secondary-button" title="Move video up">↑</button>
-            <button type="button" class="video-down secondary-button" title="Move video down">↓</button>
+            <button type="button" class="video-up secondary-button">↑</button>
+            <button type="button" class="video-down secondary-button">↓</button>
             <button type="button" class="remove-video danger-button">REMOVE VIDEO</button>
         </div>
     `;
 
     const typeSelect = row.querySelector(".video-type");
-    const allowedTypes = ["music_video", "visualizer", "live", "lyric_video", "other"];
+
+    const allowedTypes = [
+        "music_video",
+        "visualizer",
+        "live",
+        "lyric_video",
+        "other"
+    ];
+
     typeSelect.value = allowedTypes.includes(video?.video_type)
         ? video.video_type
         : "music_video";
@@ -1046,15 +763,20 @@ function addVideo(video = null) {
         if (!id) {
             thumbnail.hidden = true;
             previewEmpty.hidden = false;
+
             status.textContent = urlInput.value.trim()
                 ? "That doesn't look like a valid YouTube video URL."
-                : "Paste a YouTube link. The video ID will be detected automatically.";
+                : "Paste a YouTube link.";
+
             return;
         }
 
-        thumbnail.src = `https://img.youtube.com/vi/${id}/mqdefault.jpg`;
+        thumbnail.src =
+            `https://img.youtube.com/vi/${id}/mqdefault.jpg`;
+
         thumbnail.hidden = false;
         previewEmpty.hidden = true;
+
         status.textContent = `YouTube video detected · ID: ${id}`;
     }
 
@@ -1063,6 +785,7 @@ function addVideo(video = null) {
     row.querySelector(".remove-video").addEventListener("click", () => {
         row.remove();
         renumberVideos();
+
         if (!videosContainer.querySelector(".video-row")) {
             videosContainer.innerHTML = `
                 <div class="empty-videos">NO VIDEOS ADDED</div>
@@ -1072,6 +795,7 @@ function addVideo(video = null) {
 
     row.querySelector(".video-up").addEventListener("click", () => {
         const previous = row.previousElementSibling;
+
         if (previous?.classList.contains("video-row")) {
             videosContainer.insertBefore(row, previous);
             renumberVideos();
@@ -1080,6 +804,7 @@ function addVideo(video = null) {
 
     row.querySelector(".video-down").addEventListener("click", () => {
         const next = row.nextElementSibling;
+
         if (next?.classList.contains("video-row")) {
             videosContainer.insertBefore(next, row);
             renumberVideos();
@@ -1087,40 +812,53 @@ function addVideo(video = null) {
     });
 
     videosContainer.appendChild(row);
+
     updateVideoPreview();
     renumberVideos();
 }
 
+
 function renumberVideos() {
     if (!videosContainer) return;
 
-    videosContainer.querySelectorAll(".video-row").forEach((row, index) => {
+    const rows = videosContainer.querySelectorAll(".video-row");
+
+    rows.forEach((row, index) => {
         const number = row.querySelector(".video-number");
-        if (number) number.textContent = String(index + 1).padStart(2, "0");
+
+        if (number) {
+            number.textContent = String(index + 1).padStart(2, "0");
+        }
 
         const up = row.querySelector(".video-up");
         const down = row.querySelector(".video-down");
+
         if (up) up.disabled = index === 0;
-        if (down) down.disabled =
-            index === videosContainer.querySelectorAll(".video-row").length - 1;
+        if (down) down.disabled = index === rows.length - 1;
     });
 }
+
 
 async function saveReleaseVideos(releaseId) {
     if (!videosContainer) return;
 
-    const { data: existingVideos, error: loadError } = await supabaseClient
-        .from("release_videos")
-        .select("id")
-        .eq("release_id", releaseId);
+    const { data: existingVideos, error: loadError } =
+        await supabaseClient
+            .from("release_videos")
+            .select("id")
+            .eq("release_id", releaseId);
 
     if (loadError) throw loadError;
 
     const keptIds = new Set();
-    const rows = Array.from(videosContainer.querySelectorAll(".video-row"));
+
+    const rows = Array.from(
+        videosContainer.querySelectorAll(".video-row")
+    );
 
     for (let index = 0; index < rows.length; index++) {
         const row = rows[index];
+
         const title = row.querySelector(".video-title").value.trim();
         const youtubeUrl = row.querySelector(".video-url").value.trim();
         const videoId = extractYouTubeVideoId(youtubeUrl);
@@ -1128,11 +866,15 @@ async function saveReleaseVideos(releaseId) {
         const isActive = row.querySelector(".video-active").checked;
 
         if (!title) {
-            throw new Error(`YouTube video ${index + 1} needs a title.`);
+            throw new Error(
+                `YouTube video ${index + 1} needs a title.`
+            );
         }
 
         if (!videoId) {
-            throw new Error(`YouTube video ${index + 1} needs a valid YouTube URL.`);
+            throw new Error(
+                `YouTube video ${index + 1} needs a valid YouTube URL.`
+            );
         }
 
         const payload = {
@@ -1154,7 +896,9 @@ async function saveReleaseVideos(releaseId) {
                 .eq("id", existingId);
 
             if (error) throw error;
+
             keptIds.add(existingId);
+
         } else {
             const { data, error } = await supabaseClient
                 .from("release_videos")
@@ -1163,6 +907,7 @@ async function saveReleaseVideos(releaseId) {
                 .single();
 
             if (error) throw error;
+
             row.dataset.videoId = data.id;
             keptIds.add(data.id);
         }
@@ -1185,58 +930,76 @@ async function saveReleaseVideos(releaseId) {
 // TRACK EDITOR
 // ============================================================
 
-addTrackButton.addEventListener(
-    "click",
-    () => {
-
-        addTrack();
-
-    }
-);
-
+addTrackButton.addEventListener("click", () => {
+    addTrack();
+});
 
 
 function addTrack(track = null) {
-    const existingRows = tracksContainer.querySelectorAll(".track-row");
+    const existingRows =
+        tracksContainer.querySelectorAll(".track-row");
+
     const index = existingRows.length;
 
-    const emptyMessage = tracksContainer.querySelector(".empty-tracks");
-    if (emptyMessage) emptyMessage.remove();
+    tracksContainer.querySelector(".empty-tracks")?.remove();
 
     const row = document.createElement("div");
     row.className = "track-row";
 
-    if (track?.id) row.dataset.trackId = track.id;
-    if (track?.audio_url) row.dataset.audioUrl = track.audio_url;
+    if (track?.id) {
+        row.dataset.trackId = track.id;
+    }
+
+    if (track?.audio_url) {
+        row.dataset.audioUrl = track.audio_url;
+    }
+
+    const startingDisc =
+        track?.disc_number ?? getDefaultDisc();
 
     row.innerHTML = `
         <div class="track-number">${index + 1}</div>
 
         <div class="track-fields">
+
             <div class="form-group">
                 <label>DISC</label>
-                <input type="number" class="track-disc" min="1" step="1"
-                    value="${escapeAttribute(track?.disc_number ?? 1)}">
+                <input
+                    type="number"
+                    class="track-disc"
+                    min="1"
+                    step="1"
+                    value="${escapeAttribute(startingDisc)}"
+                >
             </div>
 
             <div class="form-group">
                 <label>TITLE</label>
-                <input type="text" class="track-title"
+                <input
+                    type="text"
+                    class="track-title"
                     value="${escapeAttribute(track?.title || "")}"
-                    placeholder="Track title">
+                    placeholder="Track title"
+                >
             </div>
 
             <div class="form-group">
                 <label>ARTISTS</label>
-                <input type="text" class="track-artists"
+                <input
+                    type="text"
+                    class="track-artists"
                     value="${escapeAttribute(track?.artists || "Phantom Heartbeats")}"
-                    placeholder="Phantom Heartbeats">
+                    placeholder="Phantom Heartbeats"
+                >
             </div>
 
             <div class="form-group full">
                 <label>AUDIO</label>
-                <input type="file" class="track-audio"
-                    accept="audio/flac,audio/*,.flac,.wav">
+                <input
+                    type="file"
+                    class="track-audio"
+                    accept="audio/flac,audio/*,.flac,.wav"
+                >
 
                 <div class="track-current">
                     ${track?.audio_url ? "Current audio uploaded." : "No audio uploaded."}
@@ -1244,19 +1007,25 @@ function addTrack(track = null) {
             </div>
 
             <div class="form-group full">
+
                 <div class="lyrics-editor">
+
                     <div class="lyrics-editor-heading">
                         <div>
                             <span class="lyrics-eyebrow">LYRICS WORKSPACE</span>
                             <h3>SYNCED LYRICS</h3>
                         </div>
+
                         <span class="lyrics-line-count">0 LINES</span>
                     </div>
 
                     <div class="lyrics-player">
                         <audio class="lyrics-audio" controls preload="metadata"></audio>
+
                         <div class="lyrics-player-status">
-                            ${track?.audio_url ? "Audio ready to preview" : "Upload audio to preview and sync lyrics"}
+                            ${track?.audio_url
+                                ? "Audio ready to preview"
+                                : "Upload audio to preview and sync lyrics"}
                         </div>
                     </div>
 
@@ -1264,8 +1033,13 @@ function addTrack(track = null) {
                         <button type="button" class="lyrics-add">+ ADD LINE</button>
                         <button type="button" class="lyrics-import">IMPORT LRC</button>
                         <button type="button" class="lyrics-export">EXPORT LRC</button>
-                        <input type="file" class="lyrics-import-file"
-                            accept=".lrc,text/plain" hidden>
+
+                        <input
+                            type="file"
+                            class="lyrics-import-file"
+                            accept=".lrc,text/plain"
+                            hidden
+                        >
                     </div>
 
                     <div class="lyrics-shortcuts">
@@ -1279,11 +1053,17 @@ function addTrack(track = null) {
                         No lyric lines yet. Add a line or import an LRC file.
                     </div>
 
-                    <textarea class="track-lyrics lyrics-source"
-                        rows="12" spellcheck="false"
-                        aria-label="Raw LRC lyrics">${escapeHtml(track?.lyrics_lrc || "")}</textarea>
+                    <textarea
+                        class="track-lyrics lyrics-source"
+                        rows="12"
+                        spellcheck="false"
+                        aria-label="Raw LRC lyrics"
+                    >${escapeHtml(track?.lyrics_lrc || "")}</textarea>
+
                 </div>
+
             </div>
+
         </div>
 
         <button type="button" class="remove-track">REMOVE</button>
@@ -1293,6 +1073,8 @@ function addTrack(track = null) {
         await removeTrackRow(row);
     });
 
+    row.querySelector(".track-disc").addEventListener("change", renumberTracks);
+
     tracksContainer.appendChild(row);
 
     initializeLyricsEditor(row);
@@ -1301,7 +1083,7 @@ function addTrack(track = null) {
 
 
 // ============================================================
-// MUSIXMATCH-STYLE LYRICS EDITOR
+// LYRICS EDITOR
 // ============================================================
 
 function parseLrc(lyrics) {
@@ -1320,6 +1102,7 @@ function parseLrc(lyrics) {
         matches.forEach(match => {
             const minutes = Number(match[1]);
             const seconds = Number(match[2]);
+
             const fraction = Number(
                 (match[3] || "0").padEnd(3, "0")
             );
@@ -1382,7 +1165,9 @@ function initializeLyricsEditor(row) {
 
     function renderLines() {
         list.innerHTML = "";
-        count.textContent = `${lines.length} LINE${lines.length === 1 ? "" : "S"}`;
+
+        count.textContent =
+            `${lines.length} LINE${lines.length === 1 ? "" : "S"}`;
 
         empty.hidden = lines.length > 0;
 
@@ -1403,14 +1188,20 @@ function initializeLyricsEditor(row) {
             time.className = "lyrics-time";
             time.value = formatLrcTime(line.time).slice(1, -1);
             time.placeholder = "00:00.00";
-            time.setAttribute("aria-label", `Timestamp for line ${index + 1}`);
+            time.setAttribute(
+                "aria-label",
+                `Timestamp for line ${index + 1}`
+            );
 
             const text = document.createElement("input");
             text.type = "text";
             text.className = "lyrics-text";
             text.value = line.text;
             text.placeholder = "Enter lyric line...";
-            text.setAttribute("aria-label", `Lyrics for line ${index + 1}`);
+            text.setAttribute(
+                "aria-label",
+                `Lyrics for line ${index + 1}`
+            );
 
             const actions = document.createElement("div");
             actions.className = "lyrics-line-actions";
@@ -1442,17 +1233,20 @@ function initializeLyricsEditor(row) {
             actions.append(setTime, up, down, remove);
             item.append(number, time, text, actions);
 
-function selectLine() {
-    selectedIndex = index;
+            function selectLine() {
+                selectedIndex = index;
 
-    list.querySelectorAll(".lyrics-line").forEach((line, i) => {
-        line.classList.toggle("selected", i === selectedIndex);
-    });
-}
+                list.querySelectorAll(".lyrics-line").forEach((lineElement, i) => {
+                    lineElement.classList.toggle(
+                        "selected",
+                        i === selectedIndex
+                    );
+                });
+            }
 
-item.addEventListener("click", selectLine);
-time.addEventListener("focus", selectLine);
-text.addEventListener("focus", selectLine);
+            item.addEventListener("click", selectLine);
+            time.addEventListener("focus", selectLine);
+            text.addEventListener("focus", selectLine);
 
             time.addEventListener("change", () => {
                 const match = time.value.trim().match(
@@ -1460,7 +1254,9 @@ text.addEventListener("focus", selectLine);
                 );
 
                 if (!match) {
-                    time.value = formatLrcTime(line.time).slice(1, -1);
+                    time.value =
+                        formatLrcTime(line.time).slice(1, -1);
+
                     updateStatus("Invalid timestamp. Use MM:SS.xx");
                     return;
                 }
@@ -1487,7 +1283,10 @@ text.addEventListener("focus", selectLine);
 
                 updateSource();
                 renderLines();
-                updateStatus("Timestamp set from current playback position.");
+
+                updateStatus(
+                    "Timestamp set from current playback position."
+                );
             });
 
             up.addEventListener("click", event => {
@@ -1499,6 +1298,7 @@ text.addEventListener("focus", selectLine);
                     [lines[index], lines[index - 1]];
 
                 selectedIndex = index - 1;
+
                 updateSource();
                 renderLines();
             });
@@ -1512,6 +1312,7 @@ text.addEventListener("focus", selectLine);
                     [lines[index], lines[index + 1]];
 
                 selectedIndex = index + 1;
+
                 updateSource();
                 renderLines();
             });
@@ -1524,6 +1325,7 @@ text.addEventListener("focus", selectLine);
 
                 updateSource();
                 renderLines();
+
                 updateStatus("Lyric line removed.");
             });
 
@@ -1547,11 +1349,9 @@ text.addEventListener("focus", selectLine);
         updateSource();
         renderLines();
 
-        const selectedText = list.querySelector(
+        list.querySelector(
             ".lyrics-line.selected .lyrics-text"
-        );
-
-        selectedText?.focus();
+        )?.focus();
 
         updateStatus("New lyric line added.");
     }
@@ -1562,30 +1362,40 @@ text.addEventListener("focus", selectLine);
         row.querySelector(".lyrics-import-file").click();
     });
 
-    row.querySelector(".lyrics-import-file").addEventListener("change", async event => {
-        const file = event.target.files?.[0];
-        if (!file) return;
+    row.querySelector(".lyrics-import-file").addEventListener(
+        "change",
+        async event => {
+            const file = event.target.files?.[0];
 
-        try {
-            const content = await file.text();
-            const imported = parseLrc(content);
+            if (!file) return;
 
-            if (!imported.length) {
-                throw new Error("No valid timestamped lyrics were found.");
+            try {
+                const content = await file.text();
+                const imported = parseLrc(content);
+
+                if (!imported.length) {
+                    throw new Error(
+                        "No valid timestamped lyrics were found."
+                    );
+                }
+
+                lines = imported;
+                selectedIndex = -1;
+
+                updateSource();
+                renderLines();
+
+                updateStatus(
+                    `Imported ${lines.length} lyric lines.`
+                );
+
+            } catch (error) {
+                updateStatus(error.message);
             }
 
-            lines = imported;
-            selectedIndex = -1;
-
-            updateSource();
-            renderLines();
-            updateStatus(`Imported ${lines.length} lyric lines.`);
-        } catch (error) {
-            updateStatus(error.message);
+            event.target.value = "";
         }
-
-        event.target.value = "";
-    });
+    );
 
     row.querySelector(".lyrics-export").addEventListener("click", () => {
         updateSource();
@@ -1601,7 +1411,9 @@ text.addEventListener("focus", selectLine);
             row.querySelector(".track-title").value.trim() || "lyrics";
 
         link.href = url;
-        link.download = `${trackName.replace(/[^\w-]+/g, "_")}.lrc`;
+
+        link.download =
+            `${trackName.replace(/[^\w-]+/g, "_")}.lrc`;
 
         document.body.appendChild(link);
         link.click();
@@ -1614,6 +1426,7 @@ text.addEventListener("focus", selectLine);
 
     audioInput.addEventListener("change", () => {
         const file = audioInput.files?.[0];
+
         if (!file) return;
 
         if (previewObjectUrl) {
@@ -1638,15 +1451,16 @@ text.addEventListener("focus", selectLine);
 
     row.addEventListener("keydown", event => {
         const target = event.target;
+
         const isTyping = target.matches(
             "input, textarea, select, [contenteditable='true']"
         );
 
         if (
-event.code === "Space" &&
-!isTyping &&
-target.tagName !== "BUTTON" &&
-target.tagName !== "AUDIO"
+            event.code === "Space" &&
+            !isTyping &&
+            target.tagName !== "BUTTON" &&
+            target.tagName !== "AUDIO"
         ) {
             event.preventDefault();
 
@@ -1678,69 +1492,36 @@ target.tagName !== "AUDIO"
     renderLines();
 }
 
+
 // ============================================================
 // RENUMBER TRACKS
 // ============================================================
 
 function renumberTracks() {
-
-    const rows =
-        tracksContainer.querySelectorAll(
-            ".track-row"
-        );
-
+    const rows = tracksContainer.querySelectorAll(".track-row");
 
     const discCounters = {};
 
+    rows.forEach(row => {
+        const discInput = row.querySelector(".track-disc");
 
-    rows.forEach(
-        (row) => {
+        const disc = Math.max(
+            1,
+            parseInt(discInput?.value, 10) || 1
+        );
 
-            const discInput =
-                row.querySelector(
-                    ".track-disc"
-                );
-
-
-            const disc =
-                Math.max(
-                    1,
-                    parseInt(
-                        discInput?.value,
-                        10
-                    ) || 1
-                );
-
-
-            if (
-                !discCounters[disc]
-            ) {
-
-                discCounters[disc] =
-                    0;
-
-            }
-
-
-            discCounters[disc]++;
-
-
-            const number =
-                row.querySelector(
-                    ".track-number"
-                );
-
-
-            if (number) {
-
-                number.textContent =
-                    discCounters[disc];
-
-            }
-
+        if (!discCounters[disc]) {
+            discCounters[disc] = 0;
         }
-    );
 
+        discCounters[disc]++;
+
+        const number = row.querySelector(".track-number");
+
+        if (number) {
+            number.textContent = discCounters[disc];
+        }
+    });
 }
 
 
@@ -1748,205 +1529,88 @@ function renumberTracks() {
 // REMOVE INDIVIDUAL TRACK
 // ============================================================
 
-async function removeTrackRow(
-    row
-) {
+async function removeTrackRow(row) {
+    if (!row) return;
 
-    if (!row) {
-        return;
-    }
-
-
-    const trackId =
-        row.dataset.trackId ||
-        null;
-
-
-    const audioUrl =
-        row.dataset.audioUrl ||
-        null;
-
-
-    const titleInput =
-        row.querySelector(
-            ".track-title"
-        );
-
+    const trackId = row.dataset.trackId || null;
+    const audioUrl = row.dataset.audioUrl || null;
 
     const trackTitle =
-        titleInput?.value.trim() ||
+        row.querySelector(".track-title")?.value.trim() ||
         "this track";
 
-
     if (!trackId) {
-
         row.remove();
 
         renumberTracks();
 
-
-        if (
-            !tracksContainer.querySelector(
-                ".track-row"
-            )
-        ) {
-
+        if (!tracksContainer.querySelector(".track-row")) {
             addEmptyTrackMessage();
-
         }
 
-
-        return;
-
-    }
-
-
-    const confirmed =
-        window.confirm(
-            `Permanently delete "${trackTitle}"?\n\n` +
-            "This removes the track from the database and deletes its audio file from storage."
-        );
-
-
-    if (!confirmed) {
         return;
     }
 
-
-    removeButtonLoading(
-        row,
-        true
+    const confirmed = window.confirm(
+        `Permanently delete "${trackTitle}"?\n\n` +
+        "This removes the track from the database and deletes its audio file from storage."
     );
 
+    if (!confirmed) return;
+
+    removeButtonLoading(row, true);
 
     try {
+        const { error } = await supabaseClient
+            .from("tracks")
+            .delete()
+            .eq("id", trackId);
 
-        const {
-            error
-        } =
-            await supabaseClient
-                .from("tracks")
-                .delete()
-                .eq(
-                    "id",
-                    trackId
-                );
-
-
-        if (error) {
-            throw error;
-        }
-
+        if (error) throw error;
 
         if (audioUrl) {
-
-            await deleteR2FileFromUrl(
-                audioUrl,
-                true
-            );
-
+            await deleteR2FileFromUrl(audioUrl, true);
         }
-
 
         row.remove();
 
         renumberTracks();
 
-
-        if (
-            !tracksContainer.querySelector(
-                ".track-row"
-            )
-        ) {
-
+        if (!tracksContainer.querySelector(".track-row")) {
             addEmptyTrackMessage();
-
         }
 
-
-        showSaveMessage(
-            `"${trackTitle}" deleted.`
-        );
-
+        showSaveMessage(`"${trackTitle}" deleted.`);
 
     } catch (error) {
-
-        console.error(
-            "Track deletion failed:",
-            error
-        );
-
+        console.error("Track deletion failed:", error);
 
         showSaveMessage(
             `Could not delete track: ${error.message}`,
             true
         );
 
-
-        removeButtonLoading(
-            row,
-            false
-        );
-
+        removeButtonLoading(row, false);
     }
-
 }
 
 
 function addEmptyTrackMessage() {
-
-    if (
-        tracksContainer.querySelector(
-            ".track-row"
-        )
-    ) {
-        return;
-    }
-
+    if (tracksContainer.querySelector(".track-row")) return;
 
     tracksContainer.innerHTML = `
-        <div class="empty-tracks">
-            NO TRACKS YET
-        </div>
+        <div class="empty-tracks">NO TRACKS YET</div>
     `;
-
 }
 
 
-function removeButtonLoading(
-    row,
-    loading
-) {
+function removeButtonLoading(row, loading) {
+    const button = row.querySelector(".remove-track");
 
-    const button =
-        row.querySelector(
-            ".remove-track"
-        );
+    if (!button) return;
 
-
-    if (!button) {
-        return;
-    }
-
-
-    if (loading) {
-
-        button.disabled =
-            true;
-
-        button.textContent =
-            "DELETING...";
-
-    } else {
-
-        button.disabled =
-            false;
-
-        button.textContent =
-            "REMOVE";
-
-    }
-
+    button.disabled = loading;
+    button.textContent = loading ? "DELETING..." : "REMOVE";
 }
 
 
@@ -1955,182 +1619,103 @@ function removeButtonLoading(
 // ============================================================
 
 if (deleteReleaseButton) {
+    deleteReleaseButton.addEventListener("click", async () => {
+        if (!currentRelease?.id) {
+            showSaveMessage(
+                "No saved release is currently open.",
+                true
+            );
+            return;
+        }
 
-    deleteReleaseButton.addEventListener(
-        "click",
-        async () => {
+        const releaseId = currentRelease.id;
 
-            if (!currentRelease?.id) {
+        const title =
+            currentRelease.title ||
+            releaseTitle.value.trim() ||
+            "this release";
 
-                showSaveMessage(
-                    "No saved release is currently open.",
-                    true
-                );
+        const confirmed = window.confirm(
+            `DELETE "${title}"?\n\n` +
+            "This will permanently delete:\n" +
+            "• the release\n" +
+            "• all tracks\n" +
+            "• all synced lyrics\n" +
+            "• all track audio files\n" +
+            "• all release videos\n" +
+            "• the cover\n\n" +
+            "THIS CANNOT BE UNDONE."
+        );
 
-                return;
+        if (!confirmed) return;
 
-            }
+        deleteReleaseButton.disabled = true;
+        deleteReleaseButton.textContent = "DELETING...";
 
+        try {
+            const { data: tracks, error: tracksError } =
+                await supabaseClient
+                    .from("tracks")
+                    .select("id, audio_url")
+                    .eq("release_id", releaseId);
 
-            const releaseId =
-                currentRelease.id;
+            if (tracksError) throw tracksError;
 
-
-            const title =
-                currentRelease.title ||
-                releaseTitle.value.trim() ||
-                "this release";
-
-
-            const confirmed =
-                window.confirm(
-                    `DELETE "${title}"?\n\n` +
-                    "This will permanently delete:\n" +
-                    "• the release\n" +
-                    "• all tracks\n" +
-                    "• all synced lyrics\n" +
-                    "• all track audio files\n" +
-                    "• the cover\n\n" +
-                    "THIS CANNOT BE UNDONE."
-                );
-
-
-            if (!confirmed) {
-                return;
-            }
-
-
-            deleteReleaseButton.disabled =
-                true;
-
-
-            deleteReleaseButton.textContent =
-                "DELETING...";
-
-
-            try {
-
-                const {
-                    data: tracks,
-                    error: tracksError
-                } =
-                    await supabaseClient
-                        .from("tracks")
-                        .select(
-                            "id, audio_url"
-                        )
-                        .eq(
-                            "release_id",
-                            releaseId
-                        );
-
-
-                if (tracksError) {
-                    throw tracksError;
-                }
-
-                const { error: videosDeleteError } = await supabaseClient
+            const { error: videosDeleteError } =
+                await supabaseClient
                     .from("release_videos")
                     .delete()
                     .eq("release_id", releaseId);
 
-                if (videosDeleteError) {
-                    throw videosDeleteError;
-                }
-
-
-                for (
-                    const track
-                    of tracks || []
-                ) {
-
-                    if (
-                        track.audio_url
-                    ) {
-
-                        await deleteR2FileFromUrl(
-                            track.audio_url,
-                            true
-                        );
-
-                    }
-
-                }
-
-
-                if (
-                    currentRelease.cover_url
-                ) {
-
-                    await deleteR2FileFromUrl(
-                        currentRelease.cover_url,
-                        true
-                    );
-
-                }
-
-
-                const {
-                    error: releaseError
-                } =
-                    await supabaseClient
-                        .from("releases")
-                        .delete()
-                        .eq(
-                            "id",
-                            releaseId
-                        );
-
-
-                if (releaseError) {
-                    throw releaseError;
-                }
-
-
-                currentRelease =
-                    null;
-
-
-                releaseIdInput.value =
-                    "";
-
-
-                editor.classList.add(
-                    "hidden"
-                );
-
-
-                await loadReleases();
-
-
-            } catch (error) {
-
-                console.error(
-                    "Delete release error:",
-                    error
-                );
-
-
-                showSaveMessage(
-                    `Delete failed: ${error.message}`,
-                    true
-                );
-
-
-            } finally {
-
-                deleteReleaseButton.disabled =
-                    false;
-
-
-                deleteReleaseButton.textContent =
-                    "DELETE RELEASE";
-
+            if (videosDeleteError) {
+                throw videosDeleteError;
             }
 
-        }
-    );
+            for (const track of tracks || []) {
+                if (track.audio_url) {
+                    await deleteR2FileFromUrl(
+                        track.audio_url,
+                        true
+                    );
+                }
+            }
 
+            if (currentRelease.cover_url) {
+                await deleteR2FileFromUrl(
+                    currentRelease.cover_url,
+                    true
+                );
+            }
+
+            const { error: releaseError } =
+                await supabaseClient
+                    .from("releases")
+                    .delete()
+                    .eq("id", releaseId);
+
+            if (releaseError) throw releaseError;
+
+            currentRelease = null;
+
+            releaseIdInput.value = "";
+
+            editor.classList.add("hidden");
+
+            await loadReleases();
+
+        } catch (error) {
+            console.error("Delete release error:", error);
+
+            showSaveMessage(
+                `Delete failed: ${error.message}`,
+                true
+            );
+
+        } finally {
+            deleteReleaseButton.disabled = false;
+            deleteReleaseButton.textContent = "DELETE RELEASE";
+        }
+    });
 }
 
 
@@ -2138,64 +1723,37 @@ if (deleteReleaseButton) {
 // SAVE FORM
 // ============================================================
 
-releaseForm.addEventListener(
-    "submit",
-    async (event) => {
+releaseForm.addEventListener("submit", async event => {
+    event.preventDefault();
 
-        event.preventDefault();
+    saveMessage.textContent = "";
 
-        saveMessage.textContent = "";
+    const saveButton =
+        releaseForm.querySelector('button[type="submit"]');
 
+    try {
+        saveButton.disabled = true;
+        saveButton.textContent = "SAVING...";
 
-        const saveButton =
-            releaseForm.querySelector(
-                'button[type="submit"]'
-            );
+        await saveRelease();
 
+        await loadReleases();
 
-        try {
+        editor.classList.add("hidden");
 
-            saveButton.disabled =
-                true;
+    } catch (error) {
+        console.error("Save error:", error);
 
-            saveButton.textContent =
-                "SAVING...";
+        saveMessage.textContent =
+            error.message || "Something went wrong while saving.";
 
+        saveMessage.classList.add("error");
 
-            await saveRelease();
-
-            await loadReleases();
-
-            editor.classList.add(
-                "hidden"
-            );
-
-
-        } catch (error) {
-
-            console.error(
-                "Save error:",
-                error
-            );
-
-
-            saveMessage.textContent =
-                error.message ||
-                "Something went wrong while saving.";
-
-
-        } finally {
-
-            saveButton.disabled =
-                false;
-
-            saveButton.textContent =
-                "SAVE RELEASE";
-
-        }
-
+    } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = "SAVE RELEASE";
     }
-);
+});
 
 
 // ============================================================
@@ -2203,39 +1761,36 @@ releaseForm.addEventListener(
 // ============================================================
 
 async function saveRelease() {
-
-    const title =
-        releaseTitle.value.trim();
-
+    const title = releaseTitle.value.trim();
 
     if (!title) {
-
-        throw new Error(
-            "Release title is required."
-        );
-
+        throw new Error("Release title is required.");
     }
 
-
-    const type =
-        releaseType.value;
-
+    const type = releaseType.value;
 
     const artists =
-        releaseArtists.value.trim() ||
-        "Phantom Heartbeats";
-
+        releaseArtists.value.trim() || "Phantom Heartbeats";
 
     const releaseDateValue =
-        releaseDate.value ||
-        null;
-
+        releaseDate.value || null;
 
     const published =
         releasePublished.checked;
 
+    const isMPage =
+        releaseMPage.checked;
 
     let releaseId;
+
+    const releasePayload = {
+        type,
+        title,
+        artists,
+        release_date: releaseDateValue,
+        published,
+        is_m_page: isMPage
+    };
 
 
     // --------------------------------------------------------
@@ -2243,66 +1798,31 @@ async function saveRelease() {
     // --------------------------------------------------------
 
     if (currentRelease) {
+        const { error } = await supabaseClient
+            .from("releases")
+            .update(releasePayload)
+            .eq("id", currentRelease.id);
 
-        const {
-            error
-        } =
-            await supabaseClient
-                .from("releases")
-                .update({
-                    type,
-                    title,
-                    artists,
-                    release_date:
-                        releaseDateValue,
-                    published
-                })
-                .eq(
-                    "id",
-                    currentRelease.id
-                );
+        if (error) throw error;
 
+        releaseId = currentRelease.id;
 
-        if (error) {
-            throw error;
-        }
-
-
-        releaseId =
-            currentRelease.id;
+        currentRelease = {
+            ...currentRelease,
+            ...releasePayload
+        };
 
     } else {
+        const { data, error } = await supabaseClient
+            .from("releases")
+            .insert(releasePayload)
+            .select()
+            .single();
 
-        const {
-            data,
-            error
-        } =
-            await supabaseClient
-                .from("releases")
-                .insert({
-                    type,
-                    title,
-                    artists,
-                    release_date:
-                        releaseDateValue,
-                    published
-                })
-                .select()
-                .single();
+        if (error) throw error;
 
-
-        if (error) {
-            throw error;
-        }
-
-
-        releaseId =
-            data.id;
-
-
-        currentRelease =
-            data;
-
+        releaseId = data.id;
+        currentRelease = data;
     }
 
 
@@ -2310,58 +1830,30 @@ async function saveRelease() {
     // COVER
     // --------------------------------------------------------
 
-    const selectedCover =
-        coverFile.files[0];
-
+    const selectedCover = coverFile.files[0];
 
     if (selectedCover) {
+        const newCoverUrl = await uploadFile(
+            selectedCover,
+            `covers/${releaseId}`
+        );
 
-        const newCoverUrl =
-            await uploadFile(
-                selectedCover,
-                `covers/${releaseId}`
-            );
+        const oldCoverUrl = currentRelease.cover_url;
 
+        const { error } = await supabaseClient
+            .from("releases")
+            .update({
+                cover_url: newCoverUrl
+            })
+            .eq("id", releaseId);
 
-        const oldCoverUrl =
-            currentRelease.cover_url;
+        if (error) throw error;
 
-
-        const {
-            error
-        } =
-            await supabaseClient
-                .from("releases")
-                .update({
-                    cover_url:
-                        newCoverUrl
-                })
-                .eq(
-                    "id",
-                    releaseId
-                );
-
-
-        if (error) {
-            throw error;
+        if (oldCoverUrl && oldCoverUrl !== newCoverUrl) {
+            await deleteR2FileFromUrl(oldCoverUrl);
         }
 
-
-        if (
-            oldCoverUrl &&
-            oldCoverUrl !== newCoverUrl
-        ) {
-
-            await deleteR2FileFromUrl(
-                oldCoverUrl
-            );
-
-        }
-
-
-        currentRelease.cover_url =
-            newCoverUrl;
-
+        currentRelease.cover_url = newCoverUrl;
     }
 
 
@@ -2369,185 +1861,95 @@ async function saveRelease() {
     // LOAD EXISTING TRACKS
     // --------------------------------------------------------
 
-    const {
-        data: oldTracks,
-        error: oldTracksError
-    } =
+    const { data: oldTracks, error: oldTracksError } =
         await supabaseClient
             .from("tracks")
             .select("*")
-            .eq(
-                "release_id",
-                releaseId
-            );
+            .eq("release_id", releaseId);
 
-
-    if (oldTracksError) {
-        throw oldTracksError;
-    }
+    if (oldTracksError) throw oldTracksError;
 
 
     // --------------------------------------------------------
-    // READ EDITOR ROWS
+    // READ TRACK ROWS
     // --------------------------------------------------------
 
-    const rows =
-        Array.from(
-            tracksContainer.querySelectorAll(
-                ".track-row"
-            )
-        );
+    const rows = Array.from(
+        tracksContainer.querySelectorAll(".track-row")
+    );
+
+    const keptTrackIds = new Set();
+
+    // Track numbering starts again at 1 for each disc.
+    const discCounters = {};
 
 
-    const keptTrackIds =
-        new Set();
+    for (let index = 0; index < rows.length; index++) {
+        const row = rows[index];
 
+        const titleInput = row.querySelector(".track-title");
+        const artistsInput = row.querySelector(".track-artists");
+        const discInput = row.querySelector(".track-disc");
+        const audioInput = row.querySelector(".track-audio");
+        const lyricsInput = row.querySelector(".track-lyrics");
 
-    for (
-        let index = 0;
-        index < rows.length;
-        index++
-    ) {
-
-        const row =
-            rows[index];
-
-
-        const titleInput =
-            row.querySelector(
-                ".track-title"
-            );
-
-
-        const artistsInput =
-            row.querySelector(
-                ".track-artists"
-            );
-
-
-        const discInput =
-            row.querySelector(
-                ".track-disc"
-            );
-
-
-        const audioInput =
-            row.querySelector(
-                ".track-audio"
-            );
-
-
-        const lyricsInput =
-            row.querySelector(
-                ".track-lyrics"
-            );
-
-
-        const trackTitle =
-            titleInput.value.trim();
-
+        const trackTitle = titleInput.value.trim();
 
         const trackArtists =
-            artistsInput.value.trim() ||
-            "Phantom Heartbeats";
+            artistsInput.value.trim() || "Phantom Heartbeats";
 
+        const discNumber = Math.max(
+            1,
+            parseInt(discInput?.value, 10) || 1
+        );
 
-        const discNumber =
-            Math.max(
-                1,
-                parseInt(
-                    discInput?.value,
-                    10
-                ) || 1
-            );
+        discCounters[discNumber] =
+            (discCounters[discNumber] || 0) + 1;
 
+        const trackNumber = discCounters[discNumber];
 
         const lyricsLrc =
-            lyricsInput?.value.trim() ||
-            null;
-
+            lyricsInput?.value.trim() || null;
 
         if (!trackTitle) {
-
             throw new Error(
                 `Track ${index + 1} needs a title.`
             );
-
         }
 
-
-        // ----------------------------------------------------
-        // VALIDATE LRC
-        // ----------------------------------------------------
-
-        if (
-            lyricsLrc &&
-            !validateLrc(
-                lyricsLrc
-            )
-        ) {
-
+        if (lyricsLrc && !validateLrc(lyricsLrc)) {
             throw new Error(
                 `Track ${index + 1} contains invalid synced lyrics.\n\n` +
                 "Use timestamps like [00:12.40]Lyric line."
             );
-
         }
 
+        const trackId = row.dataset.trackId || null;
 
-        const trackId =
-            row.dataset.trackId ||
-            null;
-
-
-        let oldTrack =
-            null;
-
+        let oldTrack = null;
 
         if (trackId) {
-
             oldTrack =
-                oldTracks?.find(
-                    track =>
-                        track.id ===
-                        trackId
-                ) || null;
-
+                oldTracks?.find(track => track.id === trackId) || null;
         }
 
-
-        if (
-            !oldTrack &&
-            !trackId
-        ) {
-
+        if (!oldTrack && !trackId) {
             oldTrack =
-                oldTracks?.find(
-                    track =>
-                        track.track_number ===
-                            index + 1 &&
-                        Number(
-                            track.disc_number || 1
-                        ) ===
-                            discNumber
+                oldTracks?.find(track =>
+                    track.track_number === trackNumber &&
+                    Number(track.disc_number || 1) === discNumber
                 ) || null;
-
         }
-
 
         let audioUrl =
             oldTrack?.audio_url ||
             row.dataset.audioUrl ||
             null;
 
-
         let durationSeconds =
-            oldTrack?.duration_seconds ||
-            null;
+            oldTrack?.duration_seconds || null;
 
-
-        const selectedAudio =
-            audioInput.files[0];
+        const selectedAudio = audioInput.files[0];
 
 
         // ----------------------------------------------------
@@ -2555,174 +1957,81 @@ async function saveRelease() {
         // ----------------------------------------------------
 
         if (selectedAudio) {
-
             durationSeconds =
-                await getAudioDuration(
-                    selectedAudio
-                );
+                await getAudioDuration(selectedAudio);
 
+            const newAudioUrl = await uploadFile(
+                selectedAudio,
+                `audio/${releaseId}`
+            );
 
-            const newAudioUrl =
-                await uploadFile(
-                    selectedAudio,
-                    `audio/${releaseId}`
-                );
+            const oldAudioUrl = audioUrl;
 
+            audioUrl = newAudioUrl;
 
-            const oldAudioUrl =
-                audioUrl;
-
-
-            audioUrl =
-                newAudioUrl;
-
-
-            if (
-                oldAudioUrl &&
-                oldAudioUrl !==
-                    newAudioUrl
-            ) {
-
-                await deleteR2FileFromUrl(
-                    oldAudioUrl
-                );
-
+            if (oldAudioUrl && oldAudioUrl !== newAudioUrl) {
+                await deleteR2FileFromUrl(oldAudioUrl);
             }
-
         }
 
 
         // ----------------------------------------------------
-        // EXISTING TRACK
+        // TRACK PAYLOAD
+        // ----------------------------------------------------
+
+        const trackPayload = {
+            track_number: trackNumber,
+            disc_number: discNumber,
+            title: trackTitle,
+            artists: trackArtists,
+            audio_url: audioUrl,
+            duration_seconds: durationSeconds,
+            lyrics_lrc: lyricsLrc
+        };
+
+
+        // ----------------------------------------------------
+        // UPDATE EXISTING TRACK
         // ----------------------------------------------------
 
         if (oldTrack) {
+            const { error } = await supabaseClient
+                .from("tracks")
+                .update(trackPayload)
+                .eq("id", oldTrack.id);
 
-            const {
-                error
-            } =
-                await supabaseClient
-                    .from("tracks")
-                    .update({
+            if (error) throw error;
 
-                        track_number:
-                            index + 1,
+            keptTrackIds.add(oldTrack.id);
 
-                        disc_number:
-                            discNumber,
+            row.dataset.trackId = oldTrack.id;
 
-                        title:
-                            trackTitle,
+        } else {
 
-                        artists:
-                            trackArtists,
+            // ------------------------------------------------
+            // INSERT NEW TRACK
+            // ------------------------------------------------
 
-                        audio_url:
-                            audioUrl,
-
-                        duration_seconds:
-                            durationSeconds,
-
-                        lyrics_lrc:
-                            lyricsLrc
-
-                    })
-                    .eq(
-                        "id",
-                        oldTrack.id
-                    );
-
-
-            if (error) {
-                throw error;
-            }
-
-
-            keptTrackIds.add(
-                oldTrack.id
-            );
-
-
-            row.dataset.trackId =
-                oldTrack.id;
-
-
-            if (audioUrl) {
-
-                row.dataset.audioUrl =
-                    audioUrl;
-
-            }
-
-        }
-
-
-        // ----------------------------------------------------
-        // NEW TRACK
-        // ----------------------------------------------------
-
-        else {
-
-            const {
-                data: insertedTrack,
-                error
-            } =
+            const { data: insertedTrack, error } =
                 await supabaseClient
                     .from("tracks")
                     .insert({
-
-                        release_id:
-                            releaseId,
-
-                        track_number:
-                            index + 1,
-
-                        disc_number:
-                            discNumber,
-
-                        title:
-                            trackTitle,
-
-                        artists:
-                            trackArtists,
-
-                        audio_url:
-                            audioUrl,
-
-                        duration_seconds:
-                            durationSeconds,
-
-                        lyrics_lrc:
-                            lyricsLrc
-
+                        release_id: releaseId,
+                        ...trackPayload
                     })
                     .select()
                     .single();
 
+            if (error) throw error;
 
-            if (error) {
-                throw error;
-            }
+            keptTrackIds.add(insertedTrack.id);
 
-
-            keptTrackIds.add(
-                insertedTrack.id
-            );
-
-
-            row.dataset.trackId =
-                insertedTrack.id;
-
-
-            if (audioUrl) {
-
-                row.dataset.audioUrl =
-                    audioUrl;
-
-            }
-
+            row.dataset.trackId = insertedTrack.id;
         }
 
+        if (audioUrl) {
+            row.dataset.audioUrl = audioUrl;
+        }
     }
 
 
@@ -2730,55 +2039,23 @@ async function saveRelease() {
     // DELETE TRACKS REMOVED FROM EDITOR
     // --------------------------------------------------------
 
-    for (
-        const oldTrack
-        of oldTracks || []
-    ) {
-
-        if (
-            !keptTrackIds.has(
-                oldTrack.id
-            )
-        ) {
-
-            const {
-                error
-            } =
-                await supabaseClient
-                    .from("tracks")
-                    .delete()
-                    .eq(
-                        "id",
-                        oldTrack.id
-                    );
-
+    for (const oldTrack of oldTracks || []) {
+        if (!keptTrackIds.has(oldTrack.id)) {
+            const { error } = await supabaseClient
+                .from("tracks")
+                .delete()
+                .eq("id", oldTrack.id);
 
             if (error) {
-
-                console.warn(
-                    "Could not delete old track:",
-                    error
-                );
-
+                throw error;
             }
 
-
-            if (
-                oldTrack.audio_url
-            ) {
-
-                await deleteR2FileFromUrl(
-                    oldTrack.audio_url
-                );
-
+            if (oldTrack.audio_url) {
+                await deleteR2FileFromUrl(oldTrack.audio_url);
             }
-
         }
-
     }
 
-
-    renumberTracks();
 
     // --------------------------------------------------------
     // SAVE YOUTUBE VIDEOS
@@ -2786,9 +2063,11 @@ async function saveRelease() {
 
     await saveReleaseVideos(releaseId);
 
-    saveMessage.textContent =
-        "Release saved successfully.";
-
+    showSaveMessage(
+        isMPage
+            ? "Release saved and assigned to the MOURNING page."
+            : "Release saved successfully."
+    );
 }
 
 
@@ -2796,82 +2075,35 @@ async function saveRelease() {
 // LRC VALIDATION
 // ============================================================
 
-function validateLrc(
-    lyrics
-) {
+function validateLrc(lyrics) {
+    const lines = lyrics
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean);
 
-    const lines =
-        lyrics
-            .split(/\r?\n/)
-            .map(
-                line =>
-                    line.trim()
-            )
-            .filter(Boolean);
-
-
-    if (!lines.length) {
-        return true;
-    }
-
+    if (!lines.length) return true;
 
     const timestampPattern =
         /^\[(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?\]/;
 
-
-    for (
-        const line
-        of lines
-    ) {
-
-        if (
-            !timestampPattern.test(
-                line
-            )
-        ) {
-
-            return false;
-
-        }
-
-
-        const match =
-            line.match(
-                timestampPattern
-            );
-
-
-        if (!match) {
+    for (const line of lines) {
+        if (!timestampPattern.test(line)) {
             return false;
         }
 
+        const match = line.match(timestampPattern);
 
-        const minutes =
-            Number(
-                match[1]
-            );
+        if (!match) return false;
 
+        const minutes = Number(match[1]);
+        const seconds = Number(match[2]);
 
-        const seconds =
-            Number(
-                match[2]
-            );
-
-
-        if (
-            minutes < 0 ||
-            seconds >= 60
-        ) {
-
+        if (minutes < 0 || seconds >= 60) {
             return false;
-
         }
-
     }
 
-
     return true;
-
 }
 
 
@@ -2879,145 +2111,69 @@ function validateLrc(
 // CANCEL / CLOSE
 // ============================================================
 
-cancelButton.addEventListener(
-    "click",
-    () => {
+function closeEditor() {
+    currentRelease = null;
 
-        currentRelease = null;
+    editor.classList.add("hidden");
+}
 
-        editor.classList.add(
-            "hidden"
-        );
-
-    }
-);
-
-
-closeEditorButton.addEventListener(
-    "click",
-    () => {
-
-        currentRelease = null;
-
-        editor.classList.add(
-            "hidden"
-        );
-
-    }
-);
+cancelButton.addEventListener("click", closeEditor);
+closeEditorButton.addEventListener("click", closeEditor);
 
 
 // ============================================================
 // R2 UPLOAD
 // ============================================================
 
-async function uploadFile(
-    file,
-    folder
-) {
-
+async function uploadFile(file, folder) {
     if (!file) {
-
-        throw new Error(
-            "No file selected."
-        );
-
+        throw new Error("No file selected.");
     }
 
+    const token = await getAccessToken();
 
-    const token =
-        await getAccessToken();
-
-
-    const extension =
-        getFileExtension(
-            file
-        );
-
+    const extension = getFileExtension(file);
 
     const safeName =
-        sanitizeFilename(
-            removeExtension(
-                file.name
-            )
-        ) ||
-        "file";
+        sanitizeFilename(removeExtension(file.name)) || "file";
 
-
-    const timestamp =
-        Date.now();
-
+    const timestamp = Date.now();
 
     const objectKey =
         `${folder}/${safeName}-${timestamp}.${extension}`;
 
-
-    const response =
-        await fetch(
-            `${WORKER_URL}/upload?key=${encodeURIComponent(
-                objectKey
-            )}`,
-            {
-                method:
-                    "POST",
-
-                headers: {
-
-                    Authorization:
-                        `Bearer ${token}`,
-
-                    "Content-Type":
-                        file.type ||
-                        getMimeType(
-                            extension
-                        )
-
-                },
-
-                body:
-                    file
-            }
-        );
-
+    const response = await fetch(
+        `${WORKER_URL}/upload?key=${encodeURIComponent(objectKey)}`,
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": file.type || getMimeType(extension)
+            },
+            body: file
+        }
+    );
 
     if (!response.ok) {
-
-        let message =
-            "Upload failed.";
-
+        let message = "Upload failed.";
 
         try {
-
-            const data =
-                await response.json();
-
+            const data = await response.json();
 
             if (data.error) {
-
-                message =
-                    data.error;
-
+                message = data.error;
             }
-
         } catch {
-            // Ignore response parsing error
+            // Ignore response parsing error.
         }
 
-
-        throw new Error(
-            message
-        );
-
+        throw new Error(message);
     }
-
 
     return (
         `${WORKER_URL}/file?key=` +
-        encodeURIComponent(
-            objectKey
-        )
+        encodeURIComponent(objectKey)
     );
-
 }
 
 
@@ -3025,115 +2181,56 @@ async function uploadFile(
 // R2 DELETE
 // ============================================================
 
-async function deleteR2FileFromUrl(
-    fileUrl,
-    throwOnError = false
-) {
-
-    if (!fileUrl) {
-        return;
-    }
-
+async function deleteR2FileFromUrl(fileUrl, throwOnError = false) {
+    if (!fileUrl) return;
 
     try {
-
-        const parsed =
-            new URL(
-                fileUrl
-            );
-
+        const parsed = new URL(fileUrl);
 
         const objectKey =
-            parsed.searchParams.get(
-                "key"
-            );
+            parsed.searchParams.get("key");
 
+        if (!objectKey) return;
 
-        if (!objectKey) {
-            return;
-        }
+        const token = await getAccessToken();
 
-
-        const token =
-            await getAccessToken();
-
-
-        const response =
-            await fetch(
-                `${WORKER_URL}/file?key=${encodeURIComponent(
-                    objectKey
-                )}`,
-                {
-                    method:
-                        "DELETE",
-
-                    headers: {
-
-                        Authorization:
-                            `Bearer ${token}`
-
-                    }
-
+        const response = await fetch(
+            `${WORKER_URL}/file?key=${encodeURIComponent(objectKey)}`,
+            {
+                method: "DELETE",
+                headers: {
+                    Authorization: `Bearer ${token}`
                 }
-            );
-
+            }
+        );
 
         if (!response.ok) {
-
-            let message =
-                "Failed to delete R2 object.";
-
+            let message = "Failed to delete R2 object.";
 
             try {
-
-                const data =
-                    await response.json();
-
+                const data = await response.json();
 
                 if (data.error) {
-
-                    message =
-                        data.error;
-
+                    message = data.error;
                 }
-
             } catch {
-                // Ignore response parsing error
+                // Ignore response parsing error.
             }
-
 
             if (throwOnError) {
-
-                throw new Error(
-                    message
-                );
-
+                throw new Error(message);
             }
 
-
-            console.warn(
-                message,
-                objectKey
-            );
-
+            console.warn(message, objectKey);
         }
 
     } catch (error) {
-
         if (throwOnError) {
-
             throw error;
-
         }
 
-
-        console.warn(
-            "R2 delete error:",
-            error
-        );
-
+        console.warn("R2 delete error:", error);
     }
-
 }
 
 
@@ -3141,33 +2238,15 @@ async function deleteR2FileFromUrl(
 // FILE EXTENSION
 // ============================================================
 
-function getFileExtension(
-    file
-) {
+function getFileExtension(file) {
+    const filename = file.name || "";
+    const parts = filename.split(".");
 
-    const filename =
-        file.name || "";
-
-
-    const parts =
-        filename.split(".");
-
-
-    if (
-        parts.length > 1
-    ) {
-
-        return parts
-            .pop()
-            .toLowerCase();
-
+    if (parts.length > 1) {
+        return parts.pop().toLowerCase();
     }
 
-
-    switch (
-        file.type
-    ) {
-
+    switch (file.type) {
         case "audio/flac":
             return "flac";
 
@@ -3192,9 +2271,7 @@ function getFileExtension(
 
         default:
             return "bin";
-
     }
-
 }
 
 
@@ -3202,14 +2279,8 @@ function getFileExtension(
 // MIME TYPE
 // ============================================================
 
-function getMimeType(
-    extension
-) {
-
-    switch (
-        extension.toLowerCase()
-    ) {
-
+function getMimeType(extension) {
+    switch (extension.toLowerCase()) {
         case "flac":
             return "audio/flac";
 
@@ -3234,9 +2305,7 @@ function getMimeType(
 
         default:
             return "application/octet-stream";
-
     }
-
 }
 
 
@@ -3244,79 +2313,32 @@ function getMimeType(
 // AUDIO DURATION
 // ============================================================
 
-function getAudioDuration(
-    file
-) {
+function getAudioDuration(file) {
+    return new Promise(resolve => {
+        const audio = document.createElement("audio");
 
-    return new Promise(
-        resolve => {
+        const objectUrl = URL.createObjectURL(file);
 
-            const audio =
-                document.createElement(
-                    "audio"
-                );
+        audio.preload = "metadata";
 
+        audio.addEventListener("loadedmetadata", () => {
+            const duration = Number.isFinite(audio.duration)
+                ? Math.round(audio.duration)
+                : null;
 
-            const objectUrl =
-                URL.createObjectURL(
-                    file
-                );
+            URL.revokeObjectURL(objectUrl);
 
+            resolve(duration);
+        });
 
-            audio.preload =
-                "metadata";
+        audio.addEventListener("error", () => {
+            URL.revokeObjectURL(objectUrl);
 
+            resolve(null);
+        });
 
-            audio.addEventListener(
-                "loadedmetadata",
-                () => {
-
-                    const trackDuration =
-                        Number.isFinite(
-                            audio.duration
-                        )
-                            ? Math.round(
-                                audio.duration
-                            )
-                            : null;
-
-
-                    URL.revokeObjectURL(
-                        objectUrl
-                    );
-
-
-                    resolve(
-                        trackDuration
-                    );
-
-                }
-            );
-
-
-            audio.addEventListener(
-                "error",
-                () => {
-
-                    URL.revokeObjectURL(
-                        objectUrl
-                    );
-
-
-                    resolve(
-                        null
-                    );
-
-                }
-            );
-
-
-            audio.src =
-                objectUrl;
-
-        }
-    );
-
+        audio.src = objectUrl;
+    });
 }
 
 
@@ -3324,163 +2346,24 @@ function getAudioDuration(
 // FILENAME HELPERS
 // ============================================================
 
-function removeExtension(
-    filename
-) {
+function removeExtension(filename) {
+    const lastDot = filename.lastIndexOf(".");
 
-    const lastDot =
-        filename.lastIndexOf(".");
-
-
-    if (
-        lastDot <= 0
-    ) {
-
+    if (lastDot <= 0) {
         return filename;
-
     }
 
-
-    return filename.slice(
-        0,
-        lastDot
-    );
-
+    return filename.slice(0, lastDot);
 }
 
 
-function sanitizeFilename(
-    filename
-) {
-
+function sanitizeFilename(filename) {
     return filename
-
-        .normalize(
-            "NFKD"
-        )
-
-        .replace(
-            /[\u0300-\u036f]/g,
-            ""
-        )
-
-        .replace(
-            /[^a-zA-Z0-9_-]+/g,
-            "-"
-        )
-
-        .replace(
-            /^-+|-+$/g,
-            ""
-        )
-
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9_-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
         .toLowerCase();
-
-}
-
-
-// ============================================================
-// DISPLAY HELPERS
-// ============================================================
-
-function formatDate(
-    dateString
-) {
-
-    if (!dateString) {
-        return "";
-    }
-
-
-    const date =
-        new Date(
-            `${dateString}T00:00:00`
-        );
-
-
-    return date.toLocaleDateString(
-        "en-US",
-        {
-            year:
-                "numeric",
-
-            month:
-                "short",
-
-            day:
-                "numeric"
-        }
-    );
-
-}
-
-
-function showSaveMessage(
-    message,
-    isError = false
-) {
-
-    if (!saveMessage) {
-        return;
-    }
-
-
-    saveMessage.textContent =
-        message;
-
-
-    saveMessage.classList.toggle(
-        "error",
-        isError
-    );
-
-}
-
-
-function escapeHtml(
-    value
-) {
-
-    return String(
-        value ?? ""
-    )
-
-        .replace(
-            /&/g,
-            "&amp;"
-        )
-
-        .replace(
-            /</g,
-            "&lt;"
-        )
-
-        .replace(
-            />/g,
-            "&gt;"
-        )
-
-        .replace(
-            /"/g,
-            "&quot;"
-        )
-
-        .replace(
-            /'/g,
-            "&#039;"
-        );
-
-}
-
-
-function escapeAttribute(
-    value
-) {
-
-    return escapeHtml(
-        value
-    );
-
 }
 
 
@@ -3490,13 +2373,8 @@ function escapeAttribute(
 
 showLogin();
 
-
 if (deleteReleaseButton) {
-
-    deleteReleaseButton.disabled =
-        true;
-
+    deleteReleaseButton.disabled = true;
 }
-
 
 checkSession();
