@@ -1,5 +1,12 @@
+
 {
   "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/MOURNING",
+      "destination": "/M.HTML"
+    }
+  ],
   "crons": [
     {
       "path": "/api/keepalive",
