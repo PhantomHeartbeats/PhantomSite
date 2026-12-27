@@ -1,77 +1,226 @@
-```html
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+@font-face {
+    font-family: "Metropolitan";
+    src: url("./fonts/Metropolitan.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+}
 
-    <title>Phantom Heartbeats — Socials</title>
 
-    <link rel="stylesheet" href="socials.css">
-</head>
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&display=swap");
 
-<body>
 
-    <main class="socials-page">
+html,
+body {
+    margin: 0;
+    padding: 0;
 
-        <div class="socials-content">
+    width: 100%;
+    height: 100%;
 
-            <a href="index.html" class="socials-logo">
-                PHANTOM HEARTBEATS
-            </a>
+    overflow: hidden;
+}
+html,
+body {
+    margin: 0;
+    padding: 0;
 
-            <div class="socials-label">
-                SOCIALS
-            </div>
+    width: 100%;
+    height: 100%;
 
-            <nav class="social-links">
+    font-family: "Metropolitan", sans-serif;
 
-                <a
-                    href="https://youtube.com/@phantomheartbeats?si=-x5Dtqz_-PaqgbyQ"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                >
-                    YOUTUBE
-                </a>
+    overflow: hidden;
+}
 
-                <a
-                    href="https://www.instagram.com/phantomheartbeats/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                >
-                    INSTAGRAM
-                </a>
+* {
+    box-sizing: border-box;
+}
 
-                <a
-                    href="https://www.tiktok.com/@phantomheartbeats"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                >
-                    TIKTOK
-                </a>
 
-                <a
-                    href="https://genius.com/artists/Phantom-heartbeats"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                >
-                    GENIUS
-                </a>
+/* =========================================================
+   SOCIALS PAGE
+========================================================= */
 
-                </a>
+.socials-page {
+    position: fixed;
+    inset: 0;
 
-            </nav>
+    width: 100%;
+    height: 100%;
 
-            <a href="DISCOGRAPHY.html" class="back-link">
-                DISCOGRAPHY
-            </a>
-            <a href="M.html" class="back-link">
-                MOURNING
-            </a>
-        </div>
+    display: flex;
+    align-items: center;
+    justify-content: center;
 
-    </main>
+    text-align: center;
 
-</body>
-</html>
-```
+    color: #fff;
+
+    overflow: hidden;
+
+    background: linear-gradient(
+        120deg,
+        #d96b00,
+        #ff9d00,
+        #ffd34e,
+        #f28a00,
+        #d95f00
+    );
+
+    background-size: 600% 600%;
+
+    animation: socialsGradientMove 14s ease infinite;
+}
+
+
+/* =========================================================
+   CONTENT
+========================================================= */
+
+.socials-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    animation: socialsPopIn 0.8s ease-out both;
+}
+
+
+/* =========================================================
+   LOGO
+========================================================= */
+
+.socials-logo {
+    color: inherit;
+
+    text-decoration: none;
+
+    font-size: clamp(1.8rem, 5vw, 4rem);
+
+    letter-spacing: 0.08em;
+
+    transition: opacity 0.2s ease;
+}
+
+.socials-logo:hover {
+    opacity: 0.55;
+}
+
+
+/* =========================================================
+   LABEL
+========================================================= */
+
+.socials-label {
+    margin-top: 3rem;
+
+    font-size: 0.75rem;
+    letter-spacing: 0.25em;
+
+    opacity: 0.55;
+}
+
+
+/* =========================================================
+   SOCIAL LINKS
+========================================================= */
+
+.social-links {
+    display: flex;
+    flex-direction: column;
+
+    gap: 1.3rem;
+
+    margin-top: 2rem;
+}
+
+.social-links a {
+    color: inherit;
+
+    text-decoration: none;
+
+    font-size: 1rem;
+    letter-spacing: 0.18em;
+
+    transition:
+        opacity 0.2s ease,
+        transform 0.2s ease;
+}
+
+.social-links a:hover {
+    opacity: 0.5;
+    transform: translateX(6px);
+}
+
+
+/* =========================================================
+   BACK LINK
+========================================================= */
+
+.back-link {
+    margin-top: 4rem;
+
+    color: inherit;
+
+    text-decoration: none;
+
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+
+    opacity: 0.45;
+
+    transition: opacity 0.2s ease;
+}
+
+.back-link:hover {
+    opacity: 1;
+}
+
+
+/* =========================================================
+   ANIMATION
+========================================================= */
+
+@keyframes socialsPopIn {
+
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+}
+
+
+/* =========================================================
+   GRADIENT ANIMATION
+========================================================= */
+
+@keyframes socialsGradientMove {
+
+    0% {
+        background-position: 0% 50%;
+    }
+
+    25% {
+        background-position: 100% 50%;
+    }
+
+    50% {
+        background-position: 100% 100%;
+    }
+
+    75% {
+        background-position: 0% 100%;
+    }
+
+    100% {
+        background-position: 0% 50%;
+    }
+
+}
