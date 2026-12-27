@@ -1,0 +1,239 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#11100f">
+  <meta name="description" content="Phantom Heartbeats">
+  <title>M — Phantom Heartbeats</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/m.css">
+  <script src="js/m.js" defer></script>
+</head>
+
+<body>
+  <!-- ENTRANCE -->
+  <div class="mourning-entrance" id="mourning-entrance">
+    <div class="entrance-content">
+      <p class="entrance-eyebrow">PHANTOM HEARTBEATS ARCHIVE</p>
+      <h1 class="entrance-title">MOURNING</h1>
+      <div class="entrance-line"></div>
+      <button class="entrance-button" id="enter-mourning" type="button">
+        OPEN
+      </button>
+    </div>
+
+    <span class="entrance-footnote">
+      SOME THINGS ARE BETTER LEFT UNOPENED.
+    </span>
+  </div>
+
+  <div class="page-background" aria-hidden="true">
+    <div class="background-glow"></div>
+    <div class="background-grain"></div>
+  </div>
+
+  <header class="site-header">
+    <a class="site-brand" href="index.html">PHANTOM HEARTBEATS</a>
+
+    <nav class="site-navigation" aria-label="Main navigation">
+      <a href="index.html">HOME</a>
+      <a href="DISCOGRAPHY.html">MUSIC</a>
+      <a href="SOCIALS.html">SOCIALS</a>
+      <a class="active" href="M.html" aria-current="page">MOURNING</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- UPCOMING RELEASE -->
+    <section class="countdown-section" id="countdown-section">
+      <div class="eyebrow">
+        A "THE FINAL" PHANTOM HEARTBEATS PROJECT
+      </div>
+
+      <div class="title-wrap">
+        <h1 class="album-title">MOURNING</h1>
+        <div class="title-line"></div>
+      </div>
+
+      <p class="intro-text">
+        EVERY STORY HAS A (SAD?) ENDING.
+      </p>
+
+      <div class="countdown" aria-label="Countdown to release">
+        <div class="time-unit">
+          <span class="time-number" id="days">--</span>
+          <span class="time-label">DAYS</span>
+        </div>
+
+        <span class="time-separator">:</span>
+
+        <div class="time-unit">
+          <span class="time-number" id="hours">--</span>
+          <span class="time-label">HOURS</span>
+        </div>
+
+        <span class="time-separator">:</span>
+
+        <div class="time-unit">
+          <span class="time-number" id="minutes">--</span>
+          <span class="time-label">MINUTES</span>
+        </div>
+
+        <span class="time-separator">:</span>
+
+        <div class="time-unit">
+          <span class="time-number" id="seconds">--</span>
+          <span class="time-label">SECONDS</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RELEASED ALBUM -->
+    <section class="album-section" id="album-section" hidden>
+      <div class="released-label">
+        <span class="released-dot"></span>
+        OUT NOW
+      </div>
+
+      <h2 class="released-title">MOURNING</h2>
+      <p class="released-subtitle">GOODBYE.</p>
+
+      <div class="album-content">
+        <div class="album-artwork" id="album-artwork">
+          <span>ARTWORK</span>
+        </div>
+
+        <div class="album-details">
+          <p class="details-eyebrow">PHANTOM HEARTBEATS</p>
+          <h3>MOURNING</h3>
+          <p class="album-description">THE ALBUM.</p>
+
+          <div class="album-links" id="album-links"></div>
+        </div>
+      </div>
+
+      <div class="tracklist-section">
+        <div class="tracklist-heading">
+          <span>THE ALBUM</span>
+          <span>TRACKLIST</span>
+        </div>
+
+        <p class="tracklist-placeholder" id="tracklist-placeholder">
+          TRACKLIST COMING SOON.
+        </p>
+
+        <div class="tracklist" id="tracklist"></div>
+      </div>
+    </section>
+
+    <!-- PREVIOUS ERAS -->
+    <section
+      class="eras-section"
+      id="previous-eras"
+      aria-labelledby="eras-title"
+    >
+      <div class="eras-heading">
+        <span class="details-eyebrow">FROM THE ARCHIVES</span>
+        <h2 id="eras-title">Before MOURNING.</h2>
+        <p>A few pieces of everything that came before.</p>
+      </div>
+
+      <div class="eras-grid">
+        <article class="era-item">
+          <div class="era-cover">
+            <img
+              src="./images/previous-eras/MOURNINGSLOVE.jpeg"
+              alt="Seven Sorrows & Chasing Love cover artwork"
+            >
+          </div>
+          <h3>Seven Sorrows &amp; Chasing Love</h3>
+        </article>
+
+        <article class="era-item">
+          <div class="era-cover">
+            <img
+              src="./images/previous-eras/MOUNRNIGLOVEI.jpeg"
+              alt="F*CKED UP LOVE I cover artwork"
+            >
+          </div>
+          <h3>F*CKED UP LOVE I</h3>
+        </article>
+
+        <article class="era-item">
+          <div class="era-cover">
+            <img
+              src="./images/previous-eras/MOUNRNIGSUMMER.jpeg"
+              alt="Unimaginable Summer cover artwork"
+            >
+          </div>
+          <h3>Unimaginable Summer</h3>
+        </article>
+
+        <article class="era-item">
+          <div class="era-cover">
+            <img
+              src="./images/previous-eras/MOURNINGPARAG.jpeg"
+              alt="Paragon cover artwork"
+            >
+          </div>
+          <h3>Paragon</h3>
+        </article>
+
+        <article class="era-item">
+          <div class="era-cover">
+            <img
+              src="./images/previous-eras/MOUNRNIGLOVE.jpeg"
+              alt="F*CKED UP LOVE II cover artwork"
+            >
+          </div>
+          <h3>F*CKED UP LOVE II</h3>
+        </article>
+      </div>
+
+      <div class="eras-footnote">THE YEARS THAT LED HERE</div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>PHANTOM HEARTBEATS</span>
+    <span class="footer-divider">/</span>
+    <span>MOURNING</span>
+  </footer>
+
+  <!-- INDEPENDENT SOUND CONTROLS -->
+  <div class="sound-controls" aria-label="Audio controls">
+
+    <button
+      id="clock-sound-toggle"
+      class="sound-toggle"
+      type="button"
+      aria-label="Mute clock sound"
+      aria-pressed="false"
+      hidden
+    >
+      <span class="sound-toggle-label">ON</span>
+      <span class="sound-toggle-name">CLOCK</span>
+    </button>
+
+    <button
+      id="ambient-sound-toggle"
+      class="sound-toggle"
+      type="button"
+      aria-label="Mute ambient sound"
+      aria-pressed="false"
+      hidden
+    >
+      <span class="sound-toggle-label">ON</span>
+      <span class="sound-toggle-name">AMBIENT</span>
+    </button>
+
+  </div>
+
+</body>
+</html>
