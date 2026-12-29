@@ -33,6 +33,8 @@ const loginError = document.getElementById("login-error");
 const logoutButton = document.getElementById("logout-button");
 
 const releasesList = document.getElementById("release-list");
+const releaseSearch = document.getElementById("release-search");
+const filterTabs = document.querySelectorAll(".filter-tab");
 const newReleaseButton = document.getElementById("new-release-button");
 
 const editor = document.getElementById("editor");
@@ -63,6 +65,20 @@ const closeEditorButton = document.getElementById("close-editor");
 const saveMessage = document.getElementById("save-message");
 const deleteReleaseButton = document.getElementById("delete-release-button");
 
+coverFile.addEventListener("change", () => {
+    const file = coverFile.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+        showSaveMessage("Please choose an image file for the cover.", true);
+        coverFile.value = "";
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => updateCoverPreview(String(reader.result || ""));
+    reader.readAsDataURL(file);
+    coverCurrent.textContent = `New artwork selected: ${file.name}`;
+});
+
 
 // ============================================================
 // STATE
@@ -70,6 +86,29 @@ const deleteReleaseButton = document.getElementById("delete-release-button");
 
 let currentRelease = null;
 let releases = [];
+let activeReleaseFilter = "all";
+let editorDirty = false;
+let editorLoading = false;
+
+function setEditorDirty(dirty = true) {
+    if (editorLoading) return;
+    editorDirty = dirty;
+    const state = document.getElementById("editor-save-state");
+    if (state) {
+        state.textContent = dirty ? "● Unsaved changes" : "● All changes saved";
+        state.classList.toggle("unsaved", dirty);
+    }
+}
+
+function updateCatalogStats() {
+    const total = releases.length;
+    const published = releases.filter(item => item.published).length;
+    const mourning = releases.filter(item => item.is_m_page).length;
+    document.getElementById("stat-total")?.replaceChildren(String(total));
+    document.getElementById("stat-published")?.replaceChildren(String(published));
+    document.getElementById("stat-drafts")?.replaceChildren(String(total - published));
+    document.getElementById("stat-mourning")?.replaceChildren(String(mourning));
+}
 
 
 // ============================================================
@@ -377,76 +416,98 @@ async function loadReleases() {
     }
 
     releases = data || [];
-
+    updateCatalogStats();
     renderReleases();
 }
 
 
 function renderReleases() {
-    if (!releases.length) {
-        releasesList.innerHTML = `
-            <div class="loading">NO RELEASES YET.</div>
-        `;
+    const query = (releaseSearch?.value || "").trim().toLowerCase();
+    const filtered = releases.filter(release => {
+        const matchesQuery = [release.title, release.artists, release.type]
+            .some(value => String(value || "").toLowerCase().includes(query));
+        const matchesFilter = activeReleaseFilter === "all" ||
+            (activeReleaseFilter === "published" && release.published) ||
+            (activeReleaseFilter === "draft" && !release.published) ||
+            (activeReleaseFilter === "mourning" && release.is_m_page);
+        return matchesQuery && matchesFilter;
+    });
+
+    const count = document.getElementById("catalog-count");
+    if (count) count.textContent = `${filtered.length} / ${releases.length} RELEASE${releases.length === 1 ? "" : "S"}`;
+
+    if (!filtered.length) {
+        releasesList.innerHTML = `<div class="empty-state">${releases.length ? "NO RELEASES MATCH YOUR SEARCH." : "YOUR CATALOG IS EMPTY. CREATE YOUR FIRST RELEASE."}</div>`;
         return;
     }
 
     releasesList.innerHTML = "";
-
-    releases.forEach(release => {
+    filtered.forEach(release => {
         const item = document.createElement("button");
-
         item.type = "button";
         item.className = "release-item";
-
-        const status = release.published
-            ? "Published"
-            : "Draft";
-
+        const cover = release.cover_url
+            ? `<img class="release-cover-thumb" src="${escapeAttribute(release.cover_url)}" alt="${escapeAttribute(release.title)} cover" loading="lazy">`
+            : `<div class="release-cover-thumb release-cover-fallback">PH.</div>`;
         item.innerHTML = `
+            ${cover}
             <div class="release-item-main">
-
-                <div class="release-item-title">
-                    ${escapeHtml(release.title)}
-                </div>
-
-                <div class="release-item-meta">
-                    ${escapeHtml(formatReleaseType(release.type))}
-                    ${
-                        release.release_date
-                            ? ` · ${escapeHtml(formatDate(release.release_date))}`
-                            : ""
-                    }
-                    ${
-                        release.is_m_page
-                            ? " · MOURNING PAGE"
-                            : ""
-                    }
-                </div>
-
+                <div class="release-item-title">${escapeHtml(release.title || "Untitled release")}</div>
+                <div class="release-item-meta">${escapeHtml(release.artists || "Unknown artist")} · ${escapeHtml(formatReleaseType(release.type))}${release.release_date ? ` · ${escapeHtml(formatDate(release.release_date))}` : ""}${release.is_m_page ? " · MOURNING PAGE" : ""}</div>
             </div>
-
-            <div class="release-item-status ${
-                release.published ? "published" : "draft"
-            }">
-                ${status}
-            </div>
-        `;
-
-        item.addEventListener("click", () => {
-            openRelease(release.id);
-        });
-
+            <div class="release-item-status ${release.published ? "published" : "draft"}">${release.published ? "PUBLISHED" : "DRAFT"}</div>
+            <span class="release-item-arrow">↗</span>`;
+        item.addEventListener("click", () => openRelease(release.id));
         releasesList.appendChild(item);
     });
 }
 
+function updateCoverPreview(url) {
+    const preview = document.getElementById("cover-preview");
+    if (!preview) return;
+    preview.innerHTML = url
+        ? `<img src="${escapeAttribute(url)}" alt="Release artwork preview">`
+        : `<div class="cover-placeholder"><span>PH</span><small>ARTWORK PREVIEW</small></div>`;
+}
+
+function updateEditorCounts() {
+    const tracks = tracksContainer?.querySelectorAll(".track-row").length || 0;
+    const videos = videosContainer?.querySelectorAll(".video-row").length || 0;
+    const trackCount = document.getElementById("track-count");
+    const videoCount = document.getElementById("video-count");
+    if (trackCount) trackCount.textContent = String(tracks).padStart(2, "0");
+    if (videoCount) videoCount.textContent = String(videos).padStart(2, "0");
+}
+
+if (releaseSearch) releaseSearch.addEventListener("input", renderReleases);
+filterTabs.forEach(tab => tab.addEventListener("click", () => {
+    activeReleaseFilter = tab.dataset.filter || "all";
+    filterTabs.forEach(item => item.classList.toggle("active", item === tab));
+    renderReleases();
+}));
+
+// Track edits without interfering with the existing lyric editor controls.
+editor.addEventListener("input", event => {
+    if (event.target.closest("#release-form")) setEditorDirty(true);
+});
+editor.addEventListener("change", event => {
+    if (event.target.closest("#release-form")) setEditorDirty(true);
+});
+window.addEventListener("beforeunload", event => {
+    if (editorDirty && !editor.classList.contains("hidden")) {
+        event.preventDefault();
+        event.returnValue = "";
+    }
+});
 
 // ============================================================
 // NEW RELEASE
 // ============================================================
 
 newReleaseButton.addEventListener("click", () => {
+    editorLoading = true;
     currentRelease = null;
+    editorDirty = false;
 
     releaseIdInput.value = "";
 
@@ -485,7 +546,13 @@ newReleaseButton.addEventListener("click", () => {
     }
 
     editor.classList.remove("hidden");
-
+    updateCoverPreview(null);
+    updateEditorCounts();
+    document.getElementById("editor-status-pill").textContent = "DRAFT";
+    document.getElementById("editor-status-pill").className = "status-pill draft";
+    editorLoading = false;
+    setEditorDirty(false);
+    editor.scrollIntoView({ behavior: "smooth", block: "start" });
     releaseTitle.focus();
 });
 
@@ -495,6 +562,7 @@ newReleaseButton.addEventListener("click", () => {
 // ============================================================
 
 async function openRelease(releaseId) {
+    editorLoading = true;
     const release = releases.find(item => item.id === releaseId);
 
     if (!release) return;
@@ -517,8 +585,9 @@ async function openRelease(releaseId) {
     coverFile.value = "";
 
     coverCurrent.textContent = release.cover_url
-        ? "Current cover uploaded."
+        ? "Current artwork is uploaded. Choose a file to replace it."
         : "No cover uploaded.";
+    updateCoverPreview(release.cover_url || null);
 
     if (defaultDiscInput) {
         defaultDiscInput.value = "1";
@@ -533,6 +602,7 @@ async function openRelease(releaseId) {
     `;
 
     editor.classList.remove("hidden");
+    editor.scrollIntoView({ behavior: "smooth", block: "start" });
 
     const { data: tracks, error } = await supabaseClient
         .from("tracks")
@@ -549,7 +619,7 @@ async function openRelease(releaseId) {
                 FAILED TO LOAD TRACKS: ${escapeHtml(error.message)}
             </div>
         `;
-
+        editorLoading = false;
         return;
     }
 
@@ -562,6 +632,11 @@ async function openRelease(releaseId) {
     }
 
     await loadReleaseVideos(release.id);
+    editorLoading = false;
+    updateEditorCounts();
+    setEditorDirty(false);
+    document.getElementById("editor-status-pill").textContent = release.published ? "PUBLISHED" : "DRAFT";
+    document.getElementById("editor-status-pill").className = `status-pill ${release.published ? "published" : "draft"}`;
 }
 
 
@@ -785,12 +860,14 @@ function addVideo(video = null) {
     row.querySelector(".remove-video").addEventListener("click", () => {
         row.remove();
         renumberVideos();
+        updateEditorCounts();
 
         if (!videosContainer.querySelector(".video-row")) {
             videosContainer.innerHTML = `
                 <div class="empty-videos">NO VIDEOS ADDED</div>
             `;
         }
+        updateEditorCounts();
     });
 
     row.querySelector(".video-up").addEventListener("click", () => {
@@ -815,6 +892,7 @@ function addVideo(video = null) {
 
     updateVideoPreview();
     renumberVideos();
+    updateEditorCounts();
 }
 
 
@@ -936,149 +1014,178 @@ addTrackButton.addEventListener("click", () => {
 
 
 function addTrack(track = null) {
-    const existingRows =
-        tracksContainer.querySelectorAll(".track-row");
-
+    const existingRows = tracksContainer.querySelectorAll(".track-row");
     const index = existingRows.length;
-
     tracksContainer.querySelector(".empty-tracks")?.remove();
 
-    const row = document.createElement("div");
-    row.className = "track-row";
+    const row = document.createElement("article");
+    const startsExpanded = !track;
+    row.className = startsExpanded ? "track-row" : "track-row is-collapsed";
+    row.draggable = true;
 
-    if (track?.id) {
-        row.dataset.trackId = track.id;
-    }
+    if (track?.id) row.dataset.trackId = track.id;
+    if (track?.audio_url) row.dataset.audioUrl = track.audio_url;
 
-    if (track?.audio_url) {
-        row.dataset.audioUrl = track.audio_url;
-    }
-
-    const startingDisc =
-        track?.disc_number ?? getDefaultDisc();
+    const startingDisc = track?.disc_number ?? getDefaultDisc();
+    const startingTitle = track?.title || "";
 
     row.innerHTML = `
-        <div class="track-number">${index + 1}</div>
+        <div class="track-card-head">
+            <span class="track-drag-handle" aria-label="Drag to reorder" title="Drag to reorder">⠿</span>
+            <div class="track-number-wrap">
+                <span class="track-number">${index + 1}</span>
+                <span class="track-disc-label">DISC ${escapeHtml(startingDisc)}</span>
+            </div>
+            <div class="track-card-identity">
+                <strong class="track-card-title">${escapeHtml(startingTitle || "Untitled track")}</strong>
+                <span class="track-card-meta">${track?.audio_url ? "AUDIO UPLOADED" : "NO AUDIO FILE"}</span>
+            </div>
+            <div class="track-card-actions">
+                <button type="button" class="track-move-up" title="Move up" aria-label="Move track up">↑</button>
+                <button type="button" class="track-move-down" title="Move down" aria-label="Move track down">↓</button>
+                <button type="button" class="track-expand" aria-expanded="${startsExpanded}">${startsExpanded ? 'CLOSE <span>−</span>' : 'EDIT <span>＋</span>'}</button>
+                <button type="button" class="remove-track" aria-label="Remove track">×</button>
+            </div>
+        </div>
 
         <div class="track-fields">
-
-            <div class="form-group">
-                <label>DISC</label>
-                <input
-                    type="number"
-                    class="track-disc"
-                    min="1"
-                    step="1"
-                    value="${escapeAttribute(startingDisc)}"
-                >
+            <div class="track-fields-heading">
+                <span>TRACK DETAILS</span>
+                <span class="track-existing-id">${track?.id ? "SAVED TRACK" : "NEW TRACK"}</span>
             </div>
-
             <div class="form-group">
-                <label>TITLE</label>
-                <input
-                    type="text"
-                    class="track-title"
-                    value="${escapeAttribute(track?.title || "")}"
-                    placeholder="Track title"
-                >
+                <label>DISC NUMBER</label>
+                <input type="number" class="track-disc" min="1" step="1" value="${escapeAttribute(startingDisc)}">
             </div>
-
+            <div class="form-group">
+                <label>TRACK TITLE</label>
+                <input type="text" class="track-title" value="${escapeAttribute(startingTitle)}" placeholder="Track title">
+            </div>
             <div class="form-group">
                 <label>ARTISTS</label>
-                <input
-                    type="text"
-                    class="track-artists"
-                    value="${escapeAttribute(track?.artists || "Phantom Heartbeats")}"
-                    placeholder="Phantom Heartbeats"
-                >
+                <input type="text" class="track-artists" value="${escapeAttribute(track?.artists || "Phantom Heartbeats")}" placeholder="Phantom Heartbeats">
             </div>
-
             <div class="form-group full">
-                <label>AUDIO</label>
-                <input
-                    type="file"
-                    class="track-audio"
-                    accept="audio/flac,audio/*,.flac,.wav"
-                >
-
-                <div class="track-current">
-                    ${track?.audio_url ? "Current audio uploaded." : "No audio uploaded."}
-                </div>
+                <label>AUDIO FILE</label>
+                <input type="file" class="track-audio" accept="audio/flac,audio/*,.flac,.wav">
+                <div class="track-current">${track?.audio_url ? "Current audio uploaded. Choose a file to replace it." : "No audio uploaded yet."}</div>
             </div>
-
             <div class="form-group full">
-
                 <div class="lyrics-editor">
-
                     <div class="lyrics-editor-heading">
-                        <div>
-                            <span class="lyrics-eyebrow">LYRICS WORKSPACE</span>
-                            <h3>SYNCED LYRICS</h3>
-                        </div>
-
+                        <div><span class="lyrics-eyebrow">LYRICS WORKSPACE</span><h3>SYNCED LYRICS</h3></div>
                         <span class="lyrics-line-count">0 LINES</span>
                     </div>
-
                     <div class="lyrics-player">
                         <audio class="lyrics-audio" controls preload="metadata"></audio>
-
-                        <div class="lyrics-player-status">
-                            ${track?.audio_url
-                                ? "Audio ready to preview"
-                                : "Upload audio to preview and sync lyrics"}
-                        </div>
+                        <div class="lyrics-player-status">${track?.audio_url ? "Audio ready to preview" : "Upload audio to preview and sync lyrics"}</div>
                     </div>
-
                     <div class="lyrics-toolbar">
                         <button type="button" class="lyrics-add">+ ADD LINE</button>
                         <button type="button" class="lyrics-import">IMPORT LRC</button>
                         <button type="button" class="lyrics-export">EXPORT LRC</button>
-
-                        <input
-                            type="file"
-                            class="lyrics-import-file"
-                            accept=".lrc,text/plain"
-                            hidden
-                        >
+                        <input type="file" class="lyrics-import-file" accept=".lrc,text/plain" hidden>
                     </div>
-
-                    <div class="lyrics-shortcuts">
-                        <span><kbd>SPACE</kbd> Play / Pause</span>
-                        <span><kbd>CTRL</kbd> + <kbd>ENTER</kbd> Set timestamp</span>
-                    </div>
-
+                    <div class="lyrics-shortcuts"><span><kbd>SPACE</kbd> Play / Pause</span><span><kbd>CTRL</kbd> + <kbd>ENTER</kbd> Set timestamp</span></div>
                     <div class="lyrics-line-list"></div>
-
-                    <div class="lyrics-empty">
-                        No lyric lines yet. Add a line or import an LRC file.
-                    </div>
-
-                    <textarea
-                        class="track-lyrics lyrics-source"
-                        rows="12"
-                        spellcheck="false"
-                        aria-label="Raw LRC lyrics"
-                    >${escapeHtml(track?.lyrics_lrc || "")}</textarea>
-
+                    <div class="lyrics-empty">No lyric lines yet. Add a line or import an LRC file.</div>
+                    <textarea class="track-lyrics lyrics-source" rows="12" spellcheck="false" aria-label="Raw LRC lyrics">${escapeHtml(track?.lyrics_lrc || "")}</textarea>
                 </div>
-
             </div>
-
         </div>
-
-        <button type="button" class="remove-track">REMOVE</button>
     `;
 
-    row.querySelector(".remove-track").addEventListener("click", async () => {
-        await removeTrackRow(row);
+    const titleInput = row.querySelector(".track-title");
+    const discInput = row.querySelector(".track-disc");
+    const audioInput = row.querySelector(".track-audio");
+
+    row.querySelector(".track-expand").addEventListener("click", () => {
+        const opening = row.classList.contains("is-collapsed");
+        row.classList.toggle("is-collapsed", !opening);
+        row.querySelector(".track-expand").setAttribute("aria-expanded", String(opening));
+        row.querySelector(".track-expand").innerHTML = opening ? 'CLOSE <span>−</span>' : 'EDIT <span>＋</span>';
     });
 
-    row.querySelector(".track-disc").addEventListener("change", renumberTracks);
+    titleInput.addEventListener("input", () => {
+        row.querySelector(".track-card-title").textContent = titleInput.value.trim() || "Untitled track";
+    });
+    discInput.addEventListener("change", () => {
+        renumberTracks();
+        updateTrackCardSummary(row);
+    });
+    audioInput.addEventListener("change", () => {
+        const file = audioInput.files?.[0];
+        row.querySelector(".track-card-meta").textContent = file ? `NEW FILE · ${file.name}` : (row.dataset.audioUrl ? "AUDIO UPLOADED" : "NO AUDIO FILE");
+        row.querySelector(".track-current").textContent = file ? `Selected: ${file.name}` : (row.dataset.audioUrl ? "Current audio uploaded. Choose a file to replace it." : "No audio uploaded yet.");
+    });
+
+    row.querySelector(".remove-track").addEventListener("click", async () => removeTrackRow(row));
+    row.querySelector(".track-move-up").addEventListener("click", () => moveTrackRow(row, -1));
+    row.querySelector(".track-move-down").addEventListener("click", () => moveTrackRow(row, 1));
+
+    row.addEventListener("dragstart", event => {
+        if (event.target.closest("input, textarea, button, audio")) {
+            event.preventDefault();
+            return;
+        }
+        row.classList.add("is-dragging");
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", "track");
+    });
+    row.addEventListener("dragend", () => {
+        row.classList.remove("is-dragging");
+        tracksContainer.querySelectorAll(".track-row").forEach(item => item.classList.remove("drop-before", "drop-after"));
+        renumberTracks();
+    });
+    row.addEventListener("dragover", event => {
+        const dragged = tracksContainer.querySelector(".track-row.is-dragging");
+        if (!dragged || dragged === row) return;
+        event.preventDefault();
+        const rect = row.getBoundingClientRect();
+        const after = event.clientY > rect.top + rect.height / 2;
+        row.classList.toggle("drop-before", !after);
+        row.classList.toggle("drop-after", after);
+    });
+    row.addEventListener("dragleave", event => {
+        if (!row.contains(event.relatedTarget)) row.classList.remove("drop-before", "drop-after");
+    });
+    row.addEventListener("drop", event => {
+        event.preventDefault();
+        const dragged = tracksContainer.querySelector(".track-row.is-dragging");
+        if (!dragged || dragged === row) return;
+        const after = row.classList.contains("drop-after");
+        tracksContainer.insertBefore(dragged, after ? row.nextSibling : row);
+        row.classList.remove("drop-before", "drop-after");
+        renumberTracks();
+        updateEditorCounts();
+        setEditorDirty(true);
+    });
 
     tracksContainer.appendChild(row);
-
     initializeLyricsEditor(row);
     renumberTracks();
+    updateEditorCounts();
+    updateTrackCardSummary(row);
+}
+
+function updateTrackCardSummary(row) {
+    if (!row) return;
+    const disc = Math.max(1, parseInt(row.querySelector(".track-disc")?.value, 10) || 1);
+    const discLabel = row.querySelector(".track-disc-label");
+    if (discLabel) discLabel.textContent = `DISC ${disc}`;
+}
+
+function moveTrackRow(row, direction) {
+    if (!row) return;
+    const rows = Array.from(tracksContainer.querySelectorAll(".track-row"));
+    const index = rows.indexOf(row);
+    const target = rows[index + direction];
+    if (!target) return;
+    if (direction < 0) tracksContainer.insertBefore(row, target);
+    else tracksContainer.insertBefore(target, row);
+    renumberTracks();
+    updateEditorCounts();
+    setEditorDirty(true);
 }
 
 
@@ -1518,9 +1625,13 @@ function renumberTracks() {
 
         const number = row.querySelector(".track-number");
 
-        if (number) {
-            number.textContent = discCounters[disc];
-        }
+        if (number) number.textContent = discCounters[disc];
+        updateTrackCardSummary(row);
+        const index = Array.from(rows).indexOf(row);
+        const up = row.querySelector(".track-move-up");
+        const down = row.querySelector(".track-move-down");
+        if (up) up.disabled = index === 0;
+        if (down) down.disabled = index === rows.length - 1;
     });
 }
 
@@ -1543,6 +1654,7 @@ async function removeTrackRow(row) {
         row.remove();
 
         renumberTracks();
+        updateEditorCounts();
 
         if (!tracksContainer.querySelector(".track-row")) {
             addEmptyTrackMessage();
@@ -1575,6 +1687,7 @@ async function removeTrackRow(row) {
         row.remove();
 
         renumberTracks();
+        updateEditorCounts();
 
         if (!tracksContainer.querySelector(".track-row")) {
             addEmptyTrackMessage();
@@ -1739,6 +1852,7 @@ releaseForm.addEventListener("submit", async event => {
 
         await loadReleases();
 
+        editorDirty = false;
         editor.classList.add("hidden");
 
     } catch (error) {
@@ -2068,6 +2182,13 @@ async function saveRelease() {
             ? "Release saved and assigned to the MOURNING page."
             : "Release saved successfully."
     );
+    editorDirty = false;
+    const statusPill = document.getElementById("editor-status-pill");
+    if (statusPill) {
+        statusPill.textContent = published ? "PUBLISHED" : "DRAFT";
+        statusPill.className = `status-pill ${published ? "published" : "draft"}`;
+    }
+    setEditorDirty(false);
 }
 
 
@@ -2112,9 +2233,11 @@ function validateLrc(lyrics) {
 // ============================================================
 
 function closeEditor() {
+    if (editorDirty && !window.confirm("You have unsaved changes. Close this release without saving?")) return;
     currentRelease = null;
-
+    editorDirty = false;
     editor.classList.add("hidden");
+    showSaveMessage("");
 }
 
 cancelButton.addEventListener("click", closeEditor);
@@ -2378,3 +2501,8 @@ if (deleteReleaseButton) {
 }
 
 checkSession();
+
+// Keyboard convenience: Escape returns to the catalog (with unsaved-change protection).
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !editor.classList.contains("hidden")) closeEditor();
+});
