@@ -2047,13 +2047,6 @@ async function saveRelease() {
                 oldTracks?.find(track => track.id === trackId) || null;
         }
 
-        if (!oldTrack && !trackId) {
-            oldTrack =
-                oldTracks?.find(track =>
-                    track.track_number === trackNumber &&
-                    Number(track.disc_number || 1) === discNumber
-                ) || null;
-        }
 
         let audioUrl =
             oldTrack?.audio_url ||
@@ -2065,6 +2058,42 @@ async function saveRelease() {
 
         const selectedAudio = audioInput.files[0];
 
+        // --------------------------------------------------------
+// TEMPORARILY FREE EXISTING TRACK POSITIONS
+// --------------------------------------------------------
+
+const maxTrackNumbers = {};
+
+for (const track of oldTracks || []) {
+    const disc = Number(track.disc_number || 1);
+
+    maxTrackNumbers[disc] = Math.max(
+        maxTrackNumbers[disc] || 0,
+        Number(track.track_number) || 0
+    );
+}
+
+const temporaryCounters = {};
+
+for (const track of oldTracks || []) {
+    const disc = Number(track.disc_number || 1);
+
+    temporaryCounters[disc] =
+        (temporaryCounters[disc] || 0) + 1;
+
+    const temporaryNumber =
+        maxTrackNumbers[disc] + temporaryCounters[disc];
+
+    const { error } = await supabaseClient
+        .from("tracks")
+        .update({
+            track_number: temporaryNumber
+        })
+        .eq("id", track.id)
+        .eq("release_id", releaseId);
+
+    if (error) throw error;
+}
 
         // ----------------------------------------------------
         // REPLACE AUDIO
