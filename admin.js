@@ -934,6 +934,21 @@ async function saveReleaseVideos(releaseId) {
         videosContainer.querySelectorAll(".video-row")
     );
 
+    const occupiedPositions = new Set();
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const disc = Math.max(1, parseInt(row.querySelector(".track-disc")?.value, 10) || 1);
+        const number = parseInt(row.querySelector(".track-number-input")?.value, 10);
+        if (!Number.isInteger(number) || number < 1) {
+            throw new Error(`Track ${i + 1} needs a valid track number (1 or higher).`);
+        }
+        const key = `${disc}:${number}`;
+        if (occupiedPositions.has(key)) {
+            throw new Error(`Disc ${disc} has track number ${number} more than once.`);
+        }
+        occupiedPositions.add(key);
+    }
+
     for (let index = 0; index < rows.length; index++) {
         const row = rows[index];
 
@@ -1033,7 +1048,7 @@ function addTrack(track = null) {
         <div class="track-card-head">
             <span class="track-drag-handle" aria-label="Drag to reorder" title="Drag to reorder">⠿</span>
             <div class="track-number-wrap">
-                <span class="track-number">${index + 1}</span>
+                <input type="number" class="track-number-input" min="1" step="1" style="width:58px;min-width:58px;text-align:center" value="${escapeAttribute(track?.track_number ?? index + 1)}" aria-label="Track number">
                 <span class="track-disc-label">DISC ${escapeHtml(startingDisc)}</span>
             </div>
             <div class="track-card-identity">
@@ -1623,9 +1638,6 @@ function renumberTracks() {
 
         discCounters[disc]++;
 
-        const number = row.querySelector(".track-number");
-
-        if (number) number.textContent = discCounters[disc];
         updateTrackCardSummary(row);
         const index = Array.from(rows).indexOf(row);
         const up = row.querySelector(".track-move-up");
@@ -1983,6 +1995,26 @@ async function saveRelease() {
 
     if (oldTracksError) throw oldTracksError;
 
+    // Temporarily move saved tracks out of their current positions.
+    // This allows manual renumbering and position swaps without hitting
+    // the (release_id, disc_number, track_number) unique constraint.
+    const maxByDisc = {};
+    for (const track of oldTracks || []) {
+        const disc = Number(track.disc_number || 1);
+        maxByDisc[disc] = Math.max(maxByDisc[disc] || 0, Number(track.track_number) || 0);
+    }
+
+    const tempCounters = {};
+    for (const track of oldTracks || []) {
+        const disc = Number(track.disc_number || 1);
+        tempCounters[disc] = (tempCounters[disc] || 0) + 1;
+        const { error } = await supabaseClient
+            .from("tracks")
+            .update({ track_number: (maxByDisc[disc] || 0) + tempCounters[disc] })
+            .eq("id", track.id)
+            .eq("release_id", releaseId);
+        if (error) throw error;
+    }
 
     // --------------------------------------------------------
     // READ TRACK ROWS
@@ -1994,8 +2026,6 @@ async function saveRelease() {
 
     const keptTrackIds = new Set();
 
-    // Track numbering starts again at 1 for each disc.
-    const discCounters = {};
 
 
     for (let index = 0; index < rows.length; index++) {
@@ -2017,10 +2047,12 @@ async function saveRelease() {
             parseInt(discInput?.value, 10) || 1
         );
 
-        discCounters[discNumber] =
-            (discCounters[discNumber] || 0) + 1;
+        const numberInput = row.querySelector(".track-number-input");
+        const trackNumber = parseInt(numberInput?.value, 10);
 
-        const trackNumber = discCounters[discNumber];
+        if (!Number.isInteger(trackNumber) || trackNumber < 1) {
+            throw new Error(`Track ${index + 1} needs a valid track number (1 or higher).`);
+        }
 
         const lyricsLrc =
             lyricsInput?.value.trim() || null;
@@ -2047,7 +2079,6 @@ async function saveRelease() {
                 oldTracks?.find(track => track.id === trackId) || null;
         }
 
-
         let audioUrl =
             oldTrack?.audio_url ||
             row.dataset.audioUrl ||
@@ -2058,42 +2089,6 @@ async function saveRelease() {
 
         const selectedAudio = audioInput.files[0];
 
-        // --------------------------------------------------------
-// TEMPORARILY FREE EXISTING TRACK POSITIONS
-// --------------------------------------------------------
-
-const maxTrackNumbers = {};
-
-for (const track of oldTracks || []) {
-    const disc = Number(track.disc_number || 1);
-
-    maxTrackNumbers[disc] = Math.max(
-        maxTrackNumbers[disc] || 0,
-        Number(track.track_number) || 0
-    );
-}
-
-const temporaryCounters = {};
-
-for (const track of oldTracks || []) {
-    const disc = Number(track.disc_number || 1);
-
-    temporaryCounters[disc] =
-        (temporaryCounters[disc] || 0) + 1;
-
-    const temporaryNumber =
-        maxTrackNumbers[disc] + temporaryCounters[disc];
-
-    const { error } = await supabaseClient
-        .from("tracks")
-        .update({
-            track_number: temporaryNumber
-        })
-        .eq("id", track.id)
-        .eq("release_id", releaseId);
-
-    if (error) throw error;
-}
 
         // ----------------------------------------------------
         // REPLACE AUDIO
